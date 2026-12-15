@@ -13,7 +13,7 @@ rm -rf "$DEST"
 mkdir -p "$DEST"
 cp -a "$SRC"/. "$DEST"/
 
-if [ -d "$DEST/schemas" ]; then
+if [ -d "$DEST/schemas" ] && command -v glib-compile-schemas >/dev/null 2>&1; then
   glib-compile-schemas "$DEST/schemas"
   # Also install schema globally for gsettings CLI
   mkdir -p "$HOME/.local/share/glib-2.0/schemas"
@@ -21,10 +21,6 @@ if [ -d "$DEST/schemas" ]; then
         "$HOME/.local/share/glib-2.0/schemas/"
   glib-compile-schemas "$HOME/.local/share/glib-2.0/schemas/" 2>/dev/null || true
 fi
-
-echo ""
-echo "[vox2ai] Installed files:"
-find "$DEST" -maxdepth 2 -type f -printf "%TY-%Tm-%Td %TH:%TM:%TS %p\n" | sort
 
 echo ""
 echo "[vox2ai] Checking for known problematic patterns..."
