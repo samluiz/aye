@@ -19,7 +19,7 @@ from typing import Any
 import websockets
 from platformdirs import user_runtime_path
 
-from vox2ai import live_voice, speech
+from vox2ai import live_voice, speech, voice_approval
 from vox2ai.agent import AgentLoop, ApprovalRequest, build_default_registry
 from vox2ai.audio_input import list_input_devices
 from vox2ai.audio_test import AudioInputTestSession
@@ -45,6 +45,7 @@ from vox2ai.desktop_protocol import (
     InterruptCommand,
     ListModelsCommand,
     ModelsEvent,
+    PreviewVoiceCommand,
     ProviderTestResultEvent,
     RunCommandDirectCommand,
     ScreenReadyEvent,
@@ -64,6 +65,7 @@ from vox2ai.desktop_protocol import (
     ToolStartedEvent,
     TranscriptEvent,
     UpdateSettingsCommand,
+    VoicePreviewEvent,
     parse_client_command,
     serialize_event,
 )
@@ -89,12 +91,29 @@ from vox2ai.screen_context import (
 )
 from vox2ai.secrets import get_secret_store
 from vox2ai.settings import needs_setup, sanitize_config
-from vox2ai.stt import last_speech_age, load_model, transcribe_audio
+from vox2ai.stt import (
+    TranscriptionResult,
+    last_speech_age,
+    load_model,
+    sounds_finished,
+    transcribe_audio,
+    transcribe_samples,
+)
+from vox2ai.subscriptions import discard_claude
 
 log = logging.getLogger("vox2ai")
 
-_SPEECH_CHECK_SECONDS = 0.2
+_SPEECH_CHECK_SECONDS = 0.1
+_CONTEXT_SECONDS = 2.0  # Less context makes the detector miss words in a noisy room.
+_DRAFT_SECONDS = 0.35  # Transcribe during the pause, not after it.
+_SENTENCE_END_SECONDS = 0.8  # A finished sentence is sent sooner than the full timeout.
 _NO_SPEECH_SECONDS = 60
+_REPLY_SECONDS = 8
+_PREVIEW = {
+    "pt": "Oi! Eu sou o seu assistente. Amanhã vai fazer sol, com máxima de vinte e oito graus.",
+    "en": "Hi! I am your assistant. Tomorrow will be sunny, with a high of twenty-eight degrees.",
+}
+_ECHO_SECONDS = 0.3  # Let the end of our own speech fade before listening.
 
 
 class ServerState(StrEnum):
@@ -131,10 +150,17 @@ class DesktopController:
         self._active_agent: AgentLoop | None = None
         self._approval_future: asyncio.Future[bool] | None = None
         self._approval_is_desktop = False
+        self._by_voice = False
+        self._voice_task: asyncio.Task[None] | None = None
         self._desktop_allowed: int | None = None
 
         self._recorder: StreamingRecorder | None = None
         self._last_speech_at = 0.0
+        self._draft: asyncio.Task[TranscriptionResult] | None = None
+        self._draft_at = 0.0
+        self._speaker: speech.Speaker | None = None
+        self._preview_task: asyncio.Task[None] | None = None
+        self._prewarm_task: asyncio.Task[None] | None = None
         self._speech_detected = False
         self._speaking = False
         self._watch_task: asyncio.Task[None] | None = None
@@ -188,6 +214,7 @@ class DesktopController:
         return SettingsEvent(
             config=sanitize_config(self._config),
             audio_devices=devices,
+            voices=[{"id": key, "label": voice.label} for key, voice in speech.VOICES.items()],
             capabilities={
                 "voice": bool(devices),
                 "tts": self._config.voice.mode != "local" or speech.available(),
@@ -212,13 +239,15 @@ class DesktopController:
             if self._state != ServerState.IDLE:
                 return
             if self._config.voice.mode != "local":
+                await self._stop_preview()
                 self._start_live()
                 return
             if not speech.available():
-                self._send(ErrorEvent(message="Install espeak-ng or configure Piper to talk."))
+                self._send(ErrorEvent(message="Spoken replies need paplay or aplay."))
                 return
             self._voice = True
             self._send(self.session())
+            self._prepare_voice()
             await self._handle_start_recording()
         elif isinstance(cmd, InterruptCommand):
             if self._live:
@@ -286,6 +315,8 @@ class DesktopController:
             self._handle_start_audio_test(cmd.device)
         elif isinstance(cmd, StopAudioTestCommand):
             self._stop_audio_test()
+        elif isinstance(cmd, PreviewVoiceCommand):
+            await self._handle_preview_voice(cmd.voice)
 
     # ── Voice recording ───────────────────────────────────────
 
@@ -333,7 +364,7 @@ class DesktopController:
                 self._live = False
                 self._set_state(ServerState.IDLE)
 
-    async def _handle_start_recording(self, *, resume: bool = False, prefix: bytes = b"") -> None:
+    async def _handle_start_recording(self, *, resume: bool = False) -> None:
         if not resume and self._state in (
             ServerState.SPEAKING,
             ServerState.LISTENING,
@@ -345,14 +376,15 @@ class DesktopController:
             return
 
         self._stop_audio_test()
+        await self._stop_preview()
         self._generation += 1
         generation = self._generation
         self._last_speech_at = time.monotonic()
-        self._speech_detected = bool(prefix)
+        self._speech_detected = False
         self._speaking = False
+        self._draft = None
 
         recorder = StreamingRecorder(
-            prefix=prefix,
             sample_rate=self._config.voice.sample_rate,
             min_duration_seconds=self._config.voice.min_duration_seconds,
             min_rms=self._config.voice.min_rms,
@@ -371,10 +403,30 @@ class DesktopController:
         self._watch_task = asyncio.create_task(self._watch_speech(recorder, generation))
         # Load the model while the user talks, not after.
         self._preload_task = asyncio.create_task(self._preload_model())
+        if self._prewarm_task is None or self._prewarm_task.done():
+            self._prewarm_task = asyncio.create_task(self._prewarm_agent(generation))
+
+    async def _prewarm_agent(self, generation: int) -> None:
+        with contextlib.suppress(Exception):  # The request itself reports the real error.
+            await self._build_agent(generation).prewarm()
+        if self._state == ServerState.IDLE:  # Cancelled meanwhile.
+            await discard_claude()
+
+    def _prepare_voice(self) -> None:
+        """Load the voice in the background, so the reply starts sooner."""
+        if self._voice_task is None or self._voice_task.done():
+            self._voice_task = asyncio.create_task(self._load_voice())
+
+    async def _load_voice(self) -> None:
+        try:
+            await asyncio.to_thread(speech.prepare)
+        except Exception:
+            log.warning("Could not load the voice", exc_info=True)
 
     async def _preload_model(self) -> None:
         with contextlib.suppress(Exception):  # Transcription reports the real error.
-            await asyncio.to_thread(load_model, self._config.voice.whisper_model)
+            voice = self._config.voice
+            await asyncio.to_thread(load_model, voice.whisper_model, voice.language)
 
     def _on_audio_level(self, level: AudioLevel, generation: int) -> None:
         if generation != self._generation or self._state != ServerState.LISTENING:
@@ -389,8 +441,10 @@ class DesktopController:
         while generation == self._generation and self._recorder is recorder:
             await asyncio.sleep(_SPEECH_CHECK_SECONDS)
             try:
-                samples = recorder.recent(1.0)
-                age = await asyncio.to_thread(last_speech_age, samples, voice.sample_rate)
+                samples = recorder.recent(_CONTEXT_SECONDS)
+                age = await asyncio.to_thread(
+                    last_speech_age, samples, voice.sample_rate, talking=self._speech_detected
+                )
             except Exception:
                 log.exception("Speech detection stopped. Recording must be sent manually.")
                 return
@@ -405,19 +459,52 @@ class DesktopController:
             if not self._config.voice.auto_finish:
                 continue
             silence = now - self._last_speech_at
-            if self._speech_detected and silence * 1000 >= self._config.voice.silence_timeout_ms:
-                await self._finish_recording(generation)
+            limit = self._config.voice.silence_timeout_ms / 1000
+            draft = self._current_draft()
+            if self._speech_detected and silence >= _DRAFT_SECONDS and draft is None:
+                if self._draft is None or self._draft.done():
+                    self._start_draft(recorder)
+            elif draft is not None and draft.done():
+                if isinstance(draft.exception(), NoSpeechError):
+                    self._speech_detected = False  # It was only noise. Keep listening.
+                    self._last_speech_at = now
+                    continue
+                if not draft.exception() and sounds_finished(draft.result().raw_text):
+                    limit = min(limit, _SENTENCE_END_SECONDS)
+            if self._speech_detected and silence >= limit:
+                await self._finish_recording(generation, automatic=True)
                 return
             if not self._speech_detected and silence >= _NO_SPEECH_SECONDS:
                 await self._handle_cancel()
                 return
+
+    def _start_draft(self, recorder: StreamingRecorder) -> None:
+        """Transcribe what was said so far, in case the user has finished."""
+        voice = self._config.voice
+        self._draft_at = self._last_speech_at
+        self._draft = asyncio.create_task(
+            asyncio.to_thread(
+                transcribe_samples,
+                recorder.recent(3600),
+                voice.sample_rate,
+                voice.whisper_model,
+                voice.language,
+                self._spoken_language,
+            )
+        )
+        # A draft can be abandoned. The final transcription reports real errors.
+        self._draft.add_done_callback(lambda task: task.cancelled() or task.exception())
+
+    def _current_draft(self) -> asyncio.Task[TranscriptionResult] | None:
+        """Return the draft unless the user spoke again after it was started."""
+        return self._draft if self._last_speech_at - self._draft_at < 0.2 else None
 
     async def _handle_stop_recording(self) -> None:
         if self._state != ServerState.LISTENING:
             return
         asyncio.create_task(self._finish_recording(self._generation))
 
-    async def _finish_recording(self, generation: int) -> None:
+    async def _finish_recording(self, generation: int, *, automatic: bool = False) -> None:
         if generation != self._generation or self._recorder is None:
             return
         recorder = self._recorder
@@ -425,17 +512,22 @@ class DesktopController:
         self._set_state(ServerState.TRANSCRIBING, "Transcribing...")
 
         recorded = None
+        draft = self._current_draft() if automatic else None
         try:
-            recorded = await asyncio.to_thread(recorder.stop)
-            if generation != self._generation:
-                return
-            result = await asyncio.to_thread(
-                transcribe_audio,
-                recorded.path,
-                self._config.voice.whisper_model,
-                self._config.voice.language,
-                self._spoken_language,
-            )
+            if draft is not None:
+                await asyncio.to_thread(recorder.cancel)
+                result = await draft
+            else:
+                recorded = await asyncio.to_thread(recorder.stop)
+                if generation != self._generation:
+                    return
+                result = await asyncio.to_thread(
+                    transcribe_audio,
+                    recorded.path,
+                    self._config.voice.whisper_model,
+                    self._config.voice.language,
+                    self._spoken_language,
+                )
         except Exception as exc:
             if generation == self._generation:
                 if self._voice and isinstance(exc, NoSpeechError):
@@ -461,6 +553,8 @@ class DesktopController:
         self._spoken_language = result.language
         text = result.raw_text.strip()
         self._send(TranscriptEvent(text=text))
+        self._by_voice = True
+        self._prepare_voice()
         await self._start_prompt_task(text, screen_context_id=None)
 
     # ── Unified Prompt & Agent Execution ──────────────────────
@@ -477,6 +571,7 @@ class DesktopController:
         if self._state != ServerState.IDLE:
             self._send(ErrorEvent(message="Busy — wait or cancel the current request."))
             return
+        self._by_voice = False
         await self._start_prompt_task(cleaned, screen_context_id=screen_context_id)
 
     async def _start_prompt_task(
@@ -494,6 +589,7 @@ class DesktopController:
         generation = self._generation
         self._answer_started = False
         self._suppress_delta = False
+        self._said = ""
         self._set_state(ServerState.THINKING, "Thinking...")
         self._active_task = asyncio.create_task(
             self._run_prompt(prompt, screen_context_id, generation)
@@ -511,6 +607,8 @@ class DesktopController:
             if screen is not None:
                 answer = await self._answer_with_screen(prompt, screen, history, generation)
             else:
+                if self._voice:
+                    self._speaker = speech.Speaker(self._language, self._config.voice.voice)
                 answer = await self._run_agent(prompt, history, generation)
 
             if generation != self._generation:
@@ -522,15 +620,16 @@ class DesktopController:
                 self._delta(answer, generation)
             self._send(AnswerDoneEvent(text=answer))
             self._active_agent = None
-            if self._voice:
+            if self._speaker is not None:
                 self._set_state(ServerState.SPEAKING, "Speaking…")
-                prefix = bytearray()
-                await speech.speak_interruptible(
-                    answer, self._language, self._config.voice.input_device, prefix
-                )
+                if self._suppress_delta and answer.startswith(self._said):
+                    self._speaker.feed(answer.removeprefix(self._said))
+                # The microphone stays closed, or the assistant would hear and answer itself.
+                await self._speaker.finish()
+                await asyncio.sleep(_ECHO_SECONDS)
                 if generation == self._generation:
                     self._active_task = None
-                    await self._handle_start_recording(resume=True, prefix=bytes(prefix))
+                    await self._handle_start_recording(resume=True)
             else:
                 self._set_state(ServerState.IDLE)
         except asyncio.CancelledError:
@@ -545,6 +644,9 @@ class DesktopController:
                 self._send(ErrorEvent(message=f"Internal error: {exc}"))
                 self._set_state(ServerState.IDLE)
         finally:
+            speaker, self._speaker = self._speaker, None
+            if speaker is not None:
+                await speaker.stop()
             if screen is not None:
                 with contextlib.suppress(OSError):
                     screen.image_path.unlink()
@@ -560,8 +662,27 @@ class DesktopController:
         image: str | None = None,
         screen_context: bool = False,
     ) -> str:
-        desktop = DesktopControl() if self._desktop else None
-        agent = AgentLoop(
+        agent = self._build_agent(generation, screen_context)
+        self._active_agent = agent
+        try:
+            return await agent.run(prompt, history=history, image=image)
+        finally:
+            if agent.desktop:
+                await agent.desktop.close()
+                # Automatic mode keeps the switch on, so each request does not need a click.
+                automatic = self._config.safety.command_approval == "auto"
+                self._desktop = self._desktop and automatic
+                self._send(self.session())
+
+    def _on_tool_start(self, tool: str, summary: str) -> None:
+        if self._speaker is not None:
+            self._speaker.feed("", final=True)  # Say what was announced while the tool runs.
+        self._send(ToolStartedEvent(tool=tool, summary=summary))
+
+    def _build_agent(self, generation: int, screen_context: bool = False) -> AgentLoop:
+        automatic = self._config.safety.command_approval == "auto"
+        desktop = DesktopControl(remember=automatic) if self._desktop else None
+        return AgentLoop(
             desktop=desktop,
             screen_context=screen_context,
             spoken=self._voice,
@@ -569,22 +690,12 @@ class DesktopController:
             llm_client=self._llm,
             tool_registry=self._tools,
             safety=self._config.safety,
-            on_tool_start=lambda tool, summary: self._send(
-                ToolStartedEvent(tool=tool, summary=summary)
-            ),
+            on_tool_start=self._on_tool_start,
             on_tool_finish=lambda tool, ok, summary, out: self._send(
                 ToolFinishedEvent(tool=tool, success=ok, summary=summary, output=out)
             ),
             request_approval=lambda req: self._await_user_approval(req, generation),
         )
-        self._active_agent = agent
-        try:
-            return await agent.run(prompt, history=history, image=image)
-        finally:
-            if desktop:
-                await desktop.close()
-                self._desktop = False
-                self._send(self.session())
 
     async def _answer_with_screen(
         self,
@@ -635,15 +746,88 @@ class DesktopController:
                 task_scope=desktop,
             )
         )
+        asking = (
+            asyncio.create_task(self._ask_by_voice(req, generation, future))
+            if self._by_voice
+            else None
+        )
         try:
             approved = await future
         finally:
+            if asking is not None:
+                asking.cancel()
+                await asyncio.gather(asking, return_exceptions=True)
             if self._approval_future is future:
                 self._approval_future = None
 
         if generation == self._generation:
             self._set_state(ServerState.THINKING, "Running..." if approved else "Thinking...")
         return approved
+
+    async def _ask_by_voice(
+        self, req: ApprovalRequest, generation: int, future: asyncio.Future[bool]
+    ) -> None:
+        """Ask aloud and accept a clear yes or no. The buttons keep working meanwhile."""
+        try:
+            if self._speaker is not None:
+                await self._speaker.drain()  # Never talk over ourselves or into the reply.
+            for attempt in range(2):
+                text = voice_approval.question(
+                    req.spoken or req.command, self._language, retry=attempt > 0
+                )
+                # The microphone opens after playback, so the question cannot answer itself.
+                await speech.speak(text, self._language, self._config.voice.voice)
+                await asyncio.sleep(_ECHO_SECONDS)
+                reply = await self._listen_for_reply()
+                answer = voice_approval.parse_reply(reply)
+                log.info("Spoken approval for %s: %s", req.tool, answer)
+                if generation != self._generation or future.done():
+                    return
+                if answer is not None:
+                    self._resolve_approval(answer)
+                    return
+        except Exception:
+            # The buttons still work, so a voice problem must not end the request.
+            log.exception("Could not ask by voice")
+
+    async def _listen_for_reply(self) -> str:
+        """Record one short answer. Return an empty string when nothing is said."""
+        voice = self._config.voice
+        recorder = StreamingRecorder(
+            sample_rate=voice.sample_rate,
+            min_duration_seconds=0.3,
+            min_rms=0.0,
+            input_device=voice.input_device,
+        )
+        recorder.start()
+        try:
+            heard = False
+            deadline = time.monotonic() + _REPLY_SECONDS
+            while time.monotonic() < deadline:
+                await asyncio.sleep(_SPEECH_CHECK_SECONDS)
+                age = await asyncio.to_thread(
+                    last_speech_age,
+                    recorder.recent(_CONTEXT_SECONDS),
+                    voice.sample_rate,
+                    talking=heard,
+                )
+                heard = heard or age is not None
+                if heard and (age is None or age > 0.7):
+                    break
+            if not heard:
+                return ""
+            recorded = await asyncio.to_thread(recorder.stop)
+        finally:
+            recorder.cancel()
+        try:
+            result = await asyncio.to_thread(
+                transcribe_audio, recorded.path, voice.whisper_model, self._language
+            )
+            return result.raw_text
+        except NoSpeechError:
+            return ""
+        finally:
+            recorded.path.unlink(missing_ok=True)
 
     def _resolve_approval(self, approved: bool, *, for_task: bool = False) -> None:
         if self._approval_future is not None and not self._approval_future.done():
@@ -672,6 +856,7 @@ class DesktopController:
             )
             return
 
+        self._by_voice = False
         self._generation += 1
         generation = self._generation
         self._set_state(ServerState.THINKING)
@@ -728,18 +913,24 @@ class DesktopController:
             return
         if not self._answer_started:
             self._answer_started = True
-            self._set_state(ServerState.ANSWERING)
+            self._set_state(ServerState.SPEAKING if self._speaker else ServerState.ANSWERING)
             self._send(AnswerStartEvent())
+        elif self._speaker and self._state == ServerState.THINKING:
+            self._set_state(ServerState.SPEAKING)  # Talking again after an approval.
         # Delay potentially private XML regions until the final sanitized answer.
         if "<" in delta:
             self._suppress_delta = True
             delta = delta.split("<", 1)[0]
         if delta:
             self._send(AnswerDeltaEvent(delta=delta))
+            self._said += delta
+            if self._speaker is not None:
+                self._speaker.feed(delta)
 
     # ── Cancellation ──────────────────────────────────────────
 
     async def _handle_cancel(self) -> None:
+        await self._stop_preview()
         self._generation += 1
         self._clear_screens()
         self._live = self._desktop = self._voice = False
@@ -758,6 +949,7 @@ class DesktopController:
             with contextlib.suppress(asyncio.CancelledError):
                 await self._active_task
             self._active_task = None
+        await discard_claude()
         self._set_state(ServerState.IDLE)
 
     # ── Screen capture ────────────────────────────────────────
@@ -831,6 +1023,37 @@ class DesktopController:
             event = ModelsEvent(provider=provider, message="Invalid provider settings.")
         self._send(event)
 
+    async def _handle_preview_voice(self, voice: str) -> None:
+        await self._stop_preview()
+        if self._state != ServerState.IDLE:
+            self._send(VoicePreviewEvent(playing=False, message="Finish the conversation first."))
+            return
+        self._preview_task = asyncio.create_task(self._preview_voice(voice))
+
+    async def _stop_preview(self) -> None:
+        if self._preview_task is not None:
+            self._preview_task.cancel()
+            await asyncio.gather(self._preview_task, return_exceptions=True)
+            self._preview_task = None
+
+    async def _preview_voice(self, voice: str) -> None:
+        language = self._config.voice.language
+        if language in ("", "auto"):
+            language = self._language
+        language = "pt" if language.startswith("pt") else "en"
+        self._send(VoicePreviewEvent(playing=True, message="Preparing the voice…"))
+        message = ""
+        try:
+            await asyncio.to_thread(speech.prepare)
+            await speech.speak(_PREVIEW[language], language, voice)
+        except asyncio.CancelledError:
+            self._send(VoicePreviewEvent(playing=False))
+            raise
+        except Exception as exc:
+            log.warning("Voice preview failed", exc_info=True)
+            message = f"Could not play this voice: {exc}"
+        self._send(VoicePreviewEvent(playing=False, message=message))
+
     def _handle_start_audio_test(self, device: str | None) -> None:
         self._stop_audio_test()
         voice = self._config.voice.model_copy()
@@ -887,6 +1110,7 @@ def apply_settings_patch(config: AppConfig, patch: dict[str, Any]) -> AppConfig:
             "mode",
             "whisper_model",
             "language",
+            "voice",
             "input_device",
             "auto_finish",
             "silence_timeout_ms",

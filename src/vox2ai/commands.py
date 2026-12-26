@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -66,8 +67,11 @@ class CommandResult:
 
 def is_blocked(command: str, config: SafetyConfig) -> bool:
     """Return True if *command* matches any configured blocked pattern."""
-    cmd_lower = command.lower()
-    return any(pattern.lower() in cmd_lower for pattern in config.blocked_patterns)
+    # Match whole words, so "dd " does not block "git add ".
+    return any(
+        re.search(r"(?<![\w-])" + re.escape(pattern.lower()), command.lower())
+        for pattern in config.blocked_patterns
+    )
 
 
 def is_safe_command(command: str) -> bool:
@@ -87,7 +91,109 @@ def is_safe_command(command: str) -> bool:
 
 def requires_approval(command: str, config: SafetyConfig) -> bool:
     """Return True when the user must explicitly approve *command* before running."""
+    if config.command_approval == "auto":
+        return is_dangerous_command(command)
     return not (config.command_approval == "safe_only" and is_safe_command(command))
+
+
+# Automatic mode runs everything except these. A false match only costs a question,
+# so the patterns lean towards asking. This is a guard rail, not a sandbox.
+_SEPARATED = r"[^;&|\n]*?(?<![\w-])"
+_DESTRUCTIVE = re.compile(
+    r"(?<![\w-])(?:"
+    r"(?:rm|rmdir|unlink|shred|truncate|dd|mkfs[\w.]*|wipefs|fdisk|parted|cryptsetup|mount|umount"
+    r"|sudo|su|doas|pkexec|run0|chmod|chown|chattr|setfacl|kill|killall|pkill|shutdown|reboot"
+    r"|poweroff|halt|crontab|passwd|usermod|useradd|userdel|tee|xargs|eval|ssh|scp|sftp|rsync"
+    r"|nc|ncat|loginctl|gnome-session-quit|kubectl|helm|terraform|gcloud|aws|az|secret-tool"
+    r"|busctl|gdbus|dbus-send)(?![\w-])"
+    r"|(?:mv|cp)(?!\s+-n\b)\s"
+    r"|git\s" + _SEPARATED + r"(?:push|reset|clean|rebase|restore|checkout|switch|stash|rm|"
+    r"filter-branch|branch\s+-\w*d)\b"
+    r"|systemctl\s" + _SEPARATED + r"(?:stop|disable|mask|kill|poweroff|reboot|suspend|hibernate"
+    r"|halt|isolate|restart|edit)\b"
+    r"|(?:dnf|apt|apt-get|flatpak|snap|rpm|dpkg|pipx?3?|uv|npm|pnpm|yarn|cargo|gem|brew)\s"
+    r"" + _SEPARATED + r"(?:remove|uninstall|erase|purge|autoremove|install|add|upgrade|update"
+    r"|publish|i|ci)\b"
+    r"|(?:pacman|rpm|dpkg)\s+-\w*[SRUie]"
+    r"|(?:docker|podman)\s" + _SEPARATED + r"(?:rm|rmi|prune|down|kill|stop|exec|run)\b"
+    r"|gh\s" + _SEPARATED + r"(?:delete|merge|create|close|edit|api|secret|release)\b"
+    r"|ip\s" + _SEPARATED + r"(?:del|delete|flush|set|add)\b"
+    r"|nmcli\s" + _SEPARATED + r"(?:delete|down|off|modify|add)\b"
+    r"|(?:dconf|gsettings)\s+reset"
+    r"|(?:drop|truncate)\s+(?:table|database)|delete\s+from"
+    r")",
+    re.IGNORECASE,
+)
+# Commands whose real effect is hidden, or that send data out.
+_OPAQUE = re.compile(
+    r"(?<![\w.-])(?:bash|sh|zsh|dash|fish|python[\d.]*|perl|ruby|node|php|lua|gjs|npx|make)(?![\w-])"
+    r"|(?:^|[;&|\n]\s*)(?:\.{0,2}/|~/|\$)"
+    r"|(?:^|[;&|\n]\s*)(?:\.|source|exec|env|nohup|setsid)\s"
+    r"|\$\(|`|<\(|\$'|\\\w|\w['\"]+\w|system\("
+    r"|\s-(?:delete|exec|execdir|ok|okdir|fprint\w*)\b|\bsed\s[^;&|\n]*-\w*i"
+    r"|\b(?:curl|wget)\b[^;&|\n]*\s(?:-\w*[dFTX]\b|--(?:data|form|upload|post|request|method|body))",
+    re.IGNORECASE,
+)
+_SECRETS = re.compile(
+    r"\.(?:ssh|gnupg|aws|kube|netrc|pgpass|mozilla)\b|\.env\b|keyring|id_rsa|id_ed25519"
+    r"|/etc/shadow|cookies|vox2ai/(?:config|backups)",
+    re.IGNORECASE,
+)
+_HARMLESS_REDIRECT = re.compile(r"\d?>&\d|[&\d]?>{1,2}\s*/dev/null")
+
+
+def is_destructive_text(text: str) -> bool:
+    """Return True when typed text looks like a destructive command."""
+    return bool(_DESTRUCTIVE.search(text))
+
+
+def is_dangerous_command(command: str) -> bool:
+    """Return True when automatic mode must still ask before running *command*."""
+    return (
+        is_destructive_text(command)
+        or bool(_OPAQUE.search(command))
+        or bool(_SECRETS.search(command))
+        or ">" in _HARMLESS_REDIRECT.sub("", command)
+    )
+
+
+def is_dangerous_write(path: str) -> bool:
+    """Return True for overwrites, hidden files, and anything outside the home folder."""
+    home = Path.home().resolve()
+    try:
+        target = Path(path).expanduser().resolve()
+        relative = target.relative_to(home)
+    except (OSError, RuntimeError, ValueError):
+        return True
+    return target.exists() or any(part.startswith(".") for part in relative.parts)
+
+
+def is_sensitive_read(path: str) -> bool:
+    """Return True for files that commonly hold credentials."""
+    try:
+        return bool(_SECRETS.search(f"{path} {Path(path).expanduser().resolve()}"))
+    except (OSError, RuntimeError):
+        return True
+
+
+def is_dangerous_target(target: str) -> bool:
+    """Return True unless *target* is a web page or an ordinary existing file."""
+    raw = target.strip()
+    if raw.startswith(("http://", "https://")):
+        return False
+    path = Path(raw.removeprefix("file://")).expanduser()
+    return not path.exists() or path.suffix.lower() in {
+        ".desktop",
+        ".sh",
+        ".run",
+        ".appimage",
+        ".py",
+        ".rpm",
+        ".deb",
+        ".flatpakref",
+        ".exe",
+        ".jar",
+    }
 
 
 def classify_command_risk(command: str) -> CommandRisk:

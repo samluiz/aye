@@ -75,14 +75,15 @@ terminal where `codex login status` works.
 - Choose **Handsfree** to listen, send after a pause, speak the reply and listen
   again. Press **Ctrl+Space** during playback to interrupt and speak again.
   The microphone closes during playback. Choose **Stop** to end the conversation.
-- Install `espeak-ng` for local spoken replies. For a more natural voice, install
-  Piper and `paplay` or `aplay`, put the matching `.onnx.json` next to the voice,
-  and set `VOX2AI_PIPER_MODEL` to the absolute `.onnx` path in the user service
-  environment. Restart the backend after changing it.
+- Pick a **Reply Voice** in Preferences and press **Listen** to hear it. The voices
+  run on this computer and speak 31 languages. The installer downloads them once
+  (about 400 MB). `espeak-ng` is an optional fallback, used only if they cannot be
+  loaded.
 
-Whisper downloads its model on first use and transcribes locally. Your selected
-AI provider receives the transcript. Speech synthesis runs locally after the full
-reply arrives. No separate cloud speech account is required.
+Speech is recognized locally with Parakeet, which covers 25 European languages. For
+others, vox2ai uses Whisper `small`. Your selected AI provider receives the
+transcript. The reply is spoken sentence by sentence, while it is written.
+No separate cloud speech account is required.
 
 ## Work with your desktop
 
@@ -104,10 +105,21 @@ and ScreenCast portals, PipeWire, GStreamer tools and the `pipewiresrc`,
 **Ctrl+Shift+Esc** or **Stop** cancels the session and revokes desktop access.
 Already executed actions and launched commands may continue.
 
+### Automatic mode
+
+Set **Command Approval** to **Automatic, confirm risky actions** to stop approving
+ordinary steps. vox2ai still asks before overwriting or deleting, using `sudo`,
+installing, pushing, running opaque scripts, sending data, or reading credentials.
+For clicks and typing it relies on the model to flag sending, buying, deleting and
+similar steps, which can fail. Commands in `blocked_patterns` never run.
+
+If you asked by voice, it asks by voice: say **“yes, go ahead”** or **“no”** (**“sim, pode continuar”** or **“não”**).
+The buttons work too. GNOME asks for the monitor once and remembers it.
+
 The assistant can also inspect files, write files, use the clipboard, open
 targets and run commands. Review approvals carefully. The default command
-policy asks before execution. Requests with screen context require approval
-for every tool. The loopback WebSocket requires a per-launch token from
+policy asks before execution. Except in automatic mode, requests with screen
+context require approval for every tool. The loopback WebSocket requires a per-launch token from
 `$XDG_RUNTIME_DIR/vox2ai/token`. Update the extension and backend together.
 
 ## Configuration
@@ -123,13 +135,14 @@ api_key = ""              # or use OPENAI_API_KEY / OPENROUTER_API_KEY
 supports_vision = true
 
 [voice]
-whisper_model = "small"
+whisper_model = "parakeet"  # or a Whisper size: tiny | base | small | medium
 language = "auto"
+voice = ""                # f1 (default) | m4 | m5
 input_device = ""         # empty = automatic
 auto_finish = true
 
 [safety]
-command_approval = "ask"  # ask | safe_only
+command_approval = "ask"  # ask | safe_only | auto
 working_directory = "~"
 
 [server]

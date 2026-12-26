@@ -262,3 +262,34 @@ async def test_claude_native_tool_aborts(monkeypatch):
     block = {"content_block": {"type": "tool_use", "name": "Bash"}}
     with pytest.raises(LLMError, match="does not provide"):
         await claude(monkeypatch, {"type": "stream_event", "event": block})
+
+
+async def test_prewarmed_claude_is_used_once_and_only_for_the_same_request(monkeypatch):
+    def process():
+        return Mock(stdout=stream(DONE), stdin=Mock(drain=AsyncMock()), returncode=None, pid=1)
+
+    spawn = AsyncMock(side_effect=lambda *_a, **_k: process())
+    monkeypatch.setattr(subscriptions.shutil, "which", lambda name: f"/bin/{name}")
+    monkeypatch.setattr(subscriptions, "_probe", Mock(return_value=(True, "ready")))
+    monkeypatch.setattr(subscriptions.asyncio, "create_subprocess_exec", spawn)
+    kill = Mock()
+    monkeypatch.setattr(subscriptions.os, "killpg", kill)
+    monkeypatch.setattr(subscriptions._ClaudeProcess, "close", AsyncMock())
+    config = LLMConfig.model_construct(provider="claude", model="", timeout_seconds=5)
+
+    async def ask(system):
+        messages = [{"role": "system", "content": system}, {"role": "user", "content": "hi"}]
+        assert await subscriptions.run_claude(config, messages, TOOLS, AsyncMock(), Mock())
+
+    await subscriptions.prewarm_claude(config, "sys", TOOLS)
+    await subscriptions.prewarm_claude(config, "sys", TOOLS)
+    assert spawn.await_count == 1
+    await ask("sys")
+    assert spawn.await_count == 1
+    await ask("sys")
+    assert spawn.await_count == 2
+    await subscriptions.prewarm_claude(config, "old", TOOLS)
+    await ask("sys")  # Settings changed, so the prepared process does not fit.
+    assert spawn.await_count == 4
+    await subscriptions.discard_claude()
+    assert subscriptions._standby is None

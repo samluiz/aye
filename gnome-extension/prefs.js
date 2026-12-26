@@ -23,7 +23,8 @@ const PROVIDERS = [
 const AUTOMATIC = {id: '', label: 'Automatic'};
 const OTHER = {id: null, label: 'Other…'};
 
-const WHISPER_MODELS = ['tiny', 'base', 'small', 'medium'];
+const WHISPER_MODELS = ['parakeet', 'tiny', 'base', 'small', 'medium'];
+const WHISPER_LABELS = ['Fast (recommended)', 'Whisper tiny', 'Whisper base', 'Whisper small', 'Whisper medium'];
 const LANGUAGES = [
     {id: 'auto', label: 'Auto-detect'},
     {id: 'en', label: 'English'},
@@ -35,6 +36,7 @@ const LANGUAGES = [
 const APPROVAL_MODES = [
     {id: 'ask', label: 'Always ask before running'},
     {id: 'safe_only', label: 'Auto-run read-only commands'},
+    {id: 'auto', label: 'Automatic, confirm risky actions'},
 ];
 
 function runSystemctl(args) {
@@ -68,6 +70,7 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
         window.add(page);
 
         let connection = null;
+        let voices = [];
         let devices = [{id: '', label: 'Automatic (Default)'}];
         let micTesting = false;
         let syncing = false;
@@ -235,8 +238,9 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
         voiceGroup.add(micRow);
 
         const whisperRow = new Adw.ComboRow({
-            title: _('Whisper Model'),
-            model: Gtk.StringList.new(WHISPER_MODELS),
+            title: _('Speech Recognition'),
+            subtitle: _('Fast covers 25 European languages. Others use Whisper small.'),
+            model: Gtk.StringList.new(WHISPER_LABELS),
         });
         voiceGroup.add(whisperRow);
 
@@ -245,6 +249,17 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
             model: Gtk.StringList.new(LANGUAGES.map(l => l.label)),
         });
         voiceGroup.add(langRow);
+
+        const speakerRow = new Adw.ComboRow({
+            title: _('Reply Voice'),
+            model: Gtk.StringList.new([]),
+        });
+        const listenBtn = new Gtk.Button({label: _('Listen'), valign: Gtk.Align.CENTER});
+        speakerRow.add_suffix(listenBtn);
+        voiceGroup.add(speakerRow);
+        listenBtn.connect('clicked', () => {
+            send({type: 'preview_voice', voice: voices[speakerRow.selected]?.id || ''});
+        });
 
         const autoStopRow = new Adw.SwitchRow({
             title: _('Auto-send after silence'),
@@ -275,8 +290,9 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
                     voice: {
                         mode: VOICE_MODES[modeRow.selected] || 'local',
                         input_device: dev.id,
-                        whisper_model: WHISPER_MODELS[whisperRow.selected] || 'small',
+                        whisper_model: WHISPER_MODELS[whisperRow.selected] || 'parakeet',
                         language: lang.id,
+                        voice: voices[speakerRow.selected]?.id || '',
                         auto_finish: autoStopRow.active,
                     },
                 },
@@ -288,6 +304,7 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
         whisperRow.connect('notify::selected', saveVoice);
         langRow.connect('notify::selected', saveVoice);
         autoStopRow.connect('notify::active', saveVoice);
+        speakerRow.connect('notify::selected', saveVoice);
 
         micTestBtn.connect('clicked', () => {
             if (micTesting) {
@@ -309,7 +326,7 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
 
         const approvalRow = new Adw.ComboRow({
             title: _('Command Approval'),
-            subtitle: _('Destructive commands are always blocked.'),
+            subtitle: _('Blocked commands never run. Requests made by voice are confirmed by voice.'),
             model: Gtk.StringList.new(APPROVAL_MODES.map(m => m.label)),
         });
         safetyGroup.add(approvalRow);
@@ -322,7 +339,7 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
         });
 
         // ── 4. Desktop & Service ──────────────────────────────
-        const desktopGroup = new Adw.PreferencesGroup({title: _('Desktop & Service')});
+        const desktopGroup = new Adw.PreferencesGroup({title: _('Desktop and Service')});
         page.add(desktopGroup);
 
         const shortcutRow = new Adw.SwitchRow({
@@ -389,11 +406,15 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
                 const dIdx = devices.findIndex(d => d.id === (cfg.voice?.input_device || ''));
                 micRow.set_selected(dIdx >= 0 ? dIdx : 0);
 
-                const wIdx = WHISPER_MODELS.indexOf(cfg.voice?.whisper_model || 'small');
-                whisperRow.set_selected(wIdx >= 0 ? wIdx : 2);
+                const wIdx = WHISPER_MODELS.indexOf(cfg.voice?.whisper_model || 'parakeet');
+                whisperRow.set_selected(wIdx >= 0 ? wIdx : 0);
 
                 const lIdx = LANGUAGES.findIndex(l => l.id === (cfg.voice?.language || 'auto'));
                 langRow.set_selected(lIdx >= 0 ? lIdx : 0);
+
+                voices = event.voices || [];
+                speakerRow.set_model(Gtk.StringList.new(voices.map(v => v.label)));
+                speakerRow.set_selected(Math.max(0, voices.findIndex(v => v.id === (cfg.voice?.voice || ''))));
 
                 modeRow.set_selected(Math.max(0, VOICE_MODES.indexOf(cfg.voice?.mode)));
                 autoStopRow.set_active(cfg.voice?.auto_finish !== false);
@@ -414,6 +435,7 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
                     testBtn.sensitive = connected;
                     saveAiBtn.sensitive = connected && aiDirty;
                     micTestBtn.sensitive = connected;
+                    listenBtn.sensitive = connected;
                     serviceRow.set_subtitle(connected ? _("Running") : _("Connecting to backend…"));
                     if (connected)
                         send({type: "get_settings"});
@@ -433,6 +455,10 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
                 }
                 else if (event.type === "provider_test_result")
                     aiStatusRow.set_subtitle(event.message || (event.ok ? _("Connected") : _("Failed")));
+                else if (event.type === "voice_preview") {
+                    listenBtn.sensitive = !event.playing;
+                    speakerRow.set_subtitle(event.message || '');
+                }
                 else if (event.type === "audio_test_level" && micTesting)
                     levelBar.set_value(Math.min(1, (event.rms || 0) * 14));
                 else if (event.type === "error")

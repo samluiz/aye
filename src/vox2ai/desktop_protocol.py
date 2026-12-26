@@ -78,6 +78,11 @@ class StopAudioTestCommand(BaseModel):
     type: Literal["stop_audio_test"] = "stop_audio_test"
 
 
+class PreviewVoiceCommand(BaseModel):
+    type: Literal["preview_voice"] = "preview_voice"
+    voice: str = ""
+
+
 class StartConversationCommand(BaseModel):
     type: Literal["start_conversation"] = "start_conversation"
 
@@ -110,6 +115,7 @@ ClientCommand = (
     | ListModelsCommand
     | StartAudioTestCommand
     | StopAudioTestCommand
+    | PreviewVoiceCommand
 )
 
 _COMMAND_MAP: dict[str, type[BaseModel]] = {
@@ -131,6 +137,7 @@ _COMMAND_MAP: dict[str, type[BaseModel]] = {
     "list_models": ListModelsCommand,
     "start_audio_test": StartAudioTestCommand,
     "stop_audio_test": StopAudioTestCommand,
+    "preview_voice": PreviewVoiceCommand,
 }
 
 
@@ -230,6 +237,7 @@ class SettingsEvent(BaseModel):
     type: Literal["settings"] = "settings"
     config: dict[str, Any]
     audio_devices: list[dict[str, Any]] = Field(default_factory=list)
+    voices: list[dict[str, str]] = Field(default_factory=list)
     capabilities: dict[str, bool] = Field(default_factory=dict)
 
 
@@ -251,6 +259,12 @@ class AudioTestLevelEvent(BaseModel):
     rms: float
     peak: float
     speech_detected: bool
+
+
+class VoicePreviewEvent(BaseModel):
+    type: Literal["voice_preview"] = "voice_preview"
+    playing: bool
+    message: str = ""
 
 
 class ErrorEvent(BaseModel):
@@ -281,6 +295,7 @@ BackendEvent = (
     | ProviderTestResultEvent
     | ModelsEvent
     | AudioTestLevelEvent
+    | VoicePreviewEvent
     | ErrorEvent
 )
 

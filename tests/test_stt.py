@@ -15,7 +15,7 @@ def test_transcription_passes_16khz_mono_samples(tmp_path, monkeypatch, rate, ch
     model = Mock()
     model.transcribe.return_value = ([SimpleNamespace(text=" oi ")], SimpleNamespace(language="pt"))
     monkeypatch.setattr(stt, "_load_model", lambda _name: model)
-    assert stt.transcribe_audio(path) == stt.TranscriptionResult("oi", "pt")
+    assert stt.transcribe_audio(path, "small") == stt.TranscriptionResult("oi", "pt")
     samples = model.transcribe.call_args.args[0]
     assert samples.dtype == np.float32
     assert samples.shape == (16000,)

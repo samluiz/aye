@@ -40,6 +40,12 @@ def _schema(name: str, description: str, properties: dict[str, Any]) -> dict[str
     }
 
 
+_SENSITIVE = {
+    "type": "string",
+    "description": "Required when this step sends or publishes something, buys or pays, deletes, "
+    "submits credentials, installs, or changes security or account settings. Say what it does "
+    "in a few words, in the user's language. Omit it for ordinary steps.",
+}
 DESKTOP_TOOL_NAMES = frozenset({"screen", "mouse", "keyboard"})
 DESKTOP_TOOLS: list[dict[str, Any]] = [
     _schema(
@@ -55,6 +61,7 @@ DESKTOP_TOOLS: list[dict[str, Any]] = [
             "button": {"type": "string", "enum": ["left", "middle", "right"]},
             "axis": {"type": "string", "enum": ["vertical", "horizontal"]},
             "steps": {"type": "integer", "minimum": -10, "maximum": 10},
+            "sensitive": _SENSITIVE,
         },
     ),
     _schema(
@@ -70,6 +77,7 @@ DESKTOP_TOOLS: list[dict[str, Any]] = [
                 "description": "Characters or Enter, Tab, Escape, Backspace, Delete, arrows, "
                 "Home, End, PageUp, PageDown, Space; optional Ctrl, Alt, Shift, Super first.",
             },
+            "sensitive": _SENSITIVE,
         },
     ),
 ]
@@ -112,8 +120,10 @@ def _integer(value: Any, minimum: int, maximum: int) -> int:
 
 
 class DesktopControl:
-    def __init__(self, backend: DesktopBackend | None = None) -> None:
-        self._backend: DesktopBackend = backend if backend is not None else PortalSession()
+    def __init__(self, backend: DesktopBackend | None = None, *, remember: bool = False) -> None:
+        self._backend: DesktopBackend = (
+            backend if backend is not None else PortalSession(remember=remember)
+        )
         self._lock = asyncio.Lock()
         self._active: asyncio.Task[Any] | None = None
         self._closed = False
@@ -157,7 +167,7 @@ class DesktopControl:
         if name not in {"mouse", "keyboard"}:
             raise ValueError("Unknown desktop tool")
         frame, self._frame = self._frame, None
-        if frame is None or time.monotonic() - frame[2] > 30:
+        if frame is None or time.monotonic() - frame[2] > 60:
             raise ValueError("Capture a fresh screen before each input step")
         if name == "mouse":
             await self._mouse(args, frame[0], frame[1])

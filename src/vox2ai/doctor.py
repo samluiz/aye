@@ -36,7 +36,7 @@ def run_doctor() -> None:
     ]
 
     tts = speech.available()
-    checks.append(("Spoken replies", tts, "local" if tts else "optional (install espeak-ng)"))
+    checks.append(("Spoken replies", tts, "local" if tts else "optional (install paplay or aplay)"))
     gst = bool(shutil.which("gst-launch-1.0") and shutil.which("gst-inspect-1.0"))
     checks.append(
         (

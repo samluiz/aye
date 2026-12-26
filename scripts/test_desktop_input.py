@@ -12,6 +12,7 @@ from typing import Any
 import pyatspi
 
 from vox2ai.desktop_control import DesktopControl
+from vox2ai.secrets import FallbackStore, set_secret_store
 
 TARGET = Path("/tmp/target.log")
 
@@ -69,11 +70,23 @@ async def main() -> None:
         or os.environ.get("DBUS_SYSTEM_BUS_ADDRESS") != os.environ.get("DBUS_SESSION_BUS_ADDRESS")
     ):
         raise RuntimeError("Launch through scripts/test_desktop_input.sh")
-    control = DesktopControl()
+    set_secret_store(FallbackStore())  # The sandbox has no keyring.
+    control = DesktopControl(remember=True)
     try:
         async with asyncio.TaskGroup() as tasks:
             tasks.create_task(grant_consent())
             tasks.create_task(exercise(control))
+    finally:
+        await control.close()
+
+    # A later session must reuse the remembered monitor. Nobody answers a dialog here.
+    control = DesktopControl(remember=True)
+    try:
+        async with asyncio.timeout(10):
+            result = await control.execute("screen", {})
+        if not result.startswith("data:image/png;base64,"):
+            raise RuntimeError(result)
+        print("Restored the monitor without a dialog", flush=True)
     finally:
         await control.close()
 

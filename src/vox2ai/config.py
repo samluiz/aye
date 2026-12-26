@@ -32,7 +32,7 @@ ProviderId = Literal[
     "opencode",
     "gemini",
 ]
-ApprovalPolicy = Literal["ask", "safe_only"]
+ApprovalPolicy = Literal["ask", "safe_only", "auto"]
 
 DEFAULT_BLOCKED_PATTERNS: list[str] = [
     "rm -rf",
@@ -61,8 +61,9 @@ supports_vision = true
 timeout_seconds = 60
 
 [voice]
-whisper_model = "small"
+whisper_model = "parakeet"
 language = "auto"
+voice = ""
 input_device = ""
 auto_finish = true
 silence_timeout_ms = 1800
@@ -103,8 +104,9 @@ class LLMConfig(BaseModel):
 
 class VoiceConfig(BaseModel):
     mode: Literal["local", "gemini_live", "openai_realtime"] = "local"
-    whisper_model: str = "small"
+    whisper_model: str = "parakeet"
     language: str = "auto"
+    voice: str = ""
     input_device: str = ""
     auto_finish: bool = True
     silence_timeout_ms: int = 1800
@@ -113,7 +115,7 @@ class VoiceConfig(BaseModel):
     min_duration_seconds: float = 0.5
     min_rms: float = 0.003
 
-    @field_validator("whisper_model", "language", "input_device")
+    @field_validator("whisper_model", "language", "voice", "input_device")
     @classmethod
     def _strip(cls, v: str) -> str:
         return v.strip()

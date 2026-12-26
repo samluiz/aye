@@ -3,8 +3,7 @@ from __future__ import annotations
 import asyncio
 import sys
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -13,73 +12,140 @@ from vox2ai import speech
 from vox2ai.errors import AudioError
 from vox2ai.recorder import StreamingRecorder
 
+_real_run = speech._run
+_real_synthesize = speech._synthesize
+
 
 @pytest.fixture(autouse=True)
-def no_real_audio(monkeypatch):
-    monkeypatch.delenv("VOX2AI_PIPER_MODEL", raising=False)
+def played(monkeypatch):
+    """Replace synthesis and playback. Return the order in which things happened."""
+    events = []
+
+    def synthesize(text, language, _voice):
+        events.append(("synthesize", text, language))
+        return np.zeros(100, dtype=np.float32), 44100
+
+    async def run(*args, text=None):
+        assert text is not None or Path(args[-1]).is_file()
+        events.append(("run", args, text))
+
+    monkeypatch.setattr(speech, "_synthesize", synthesize)
+    monkeypatch.setattr(speech, "_run", run)
+    monkeypatch.setattr(speech.shutil, "which", lambda name: "/bin/" + name)
+    return events
+
+
+async def test_unavailable_and_empty_text(monkeypatch, played):
     monkeypatch.setattr(speech.shutil, "which", lambda _name: None)
-
-
-async def test_unavailable_and_empty_text():
     assert not speech.available()
     await speech.speak("  ", "auto")
-    with pytest.raises(AudioError, match="unavailable"):
+    await speech.speak("```sh\nls\n```", "pt")
+    with pytest.raises(AudioError, match="paplay"):
+        await speech.speak("Hello", "en")
+    assert not [event for event in played if event[0] == "run"]
+
+
+async def test_sentences_play_in_order_and_files_are_removed(played):
+    first = "A primeira frase é longa o bastante para tocar sozinha."
+    await speech.speak(f"{first} Esta é a segunda.", "pt")
+    spoken = [event for event in played if event[0] == "synthesize"]
+    assert [event[1:] for event in spoken] == [(first, "pt"), ("Esta é a segunda.", "pt")]
+    playback = [event[1] for event in played if event[0] == "run"]
+    assert [args[0] for args in playback] == ["/bin/paplay"] * 2
+    assert not Path(playback[0][-1]).parent.exists()
+
+
+def split(text, *, final=True):
+    parts, first = [], True
+    while text:
+        part, text = speech._next_chunk(text, first=first, final=final)
+        if not part:
+            break
+        parts.append(part)
+        first = False
+    return parts, text
+
+
+def test_text_is_split_where_a_pause_is_natural():
+    assert split("Claro! Já abri.") == (["Claro! Já abri."], "")
+    sky = "O céu é azul porque a luz do Sol, ao passar pelo ar, se espalha em todas as direções. Só"
+    first, second = "O céu é azul porque a luz do Sol,", sky[34:-3]
+    assert split(sky, final=False) == ([first, second], "Só")
+    assert split("O preço é R$ 1", final=False) == ([], "O preço é R$ 1")
+    long = "palavra " * 100 + "x" * 700
+    parts, _ = split(long, final=False)
+    assert max(map(len, parts)) <= speech._MAX_CHUNK
+
+
+def test_code_blocks_are_never_spoken():
+    text = "Use este comando no terminal:\n```sh\nls. la\n"
+    parts, rest = split(text, final=False)
+    assert parts == ["Use este comando no terminal:"]
+    assert split(rest + "```\nPronto.", final=True)[0] == ["Pronto."]
+    assert split(rest, final=True)[0] == []
+
+
+async def test_drain_waits_for_speech_and_allows_more(played):
+    speaker = speech.Speaker("pt")
+    speaker.feed("Vou enviar o e-mail")
+    await asyncio.wait_for(speaker.drain(), 2)
+    assert [event[0] for event in played] == ["synthesize", "run"]
+    speaker.feed("Enviado.")
+    await asyncio.wait_for(speaker.finish(), 2)
+    await speaker.stop()
+    assert [event[0] for event in played] == ["synthesize", "run"] * 2
+
+
+def test_silence_around_speech_is_trimmed():
+    samples = np.concatenate([np.zeros(5000), np.ones(1000), np.zeros(6000)]).astype(np.float32)
+    assert len(speech._trim(samples, 10000)) == 200 + 1000 + 2000 - 1
+    assert len(speech._trim(np.zeros(10, dtype=np.float32), 10000)) == 10
+
+
+async def test_espeak_is_only_a_fallback(monkeypatch, played):
+    monkeypatch.setattr(speech, "_synthesize", Mock(side_effect=RuntimeError("no model")))
+    await speech.speak("--help; $(example)", "pt_BR")
+    assert played == [("run", ("/bin/espeak-ng", "-v", "pt-br", "--stdin"), "--help; $(example)")]
+    monkeypatch.setattr(speech.shutil, "which", lambda name: None if "espeak" in name else name)
+    with pytest.raises(AudioError, match="Could not load the voice"):
         await speech.speak("Hello", "en")
 
 
-@pytest.mark.parametrize("language,voice", [("pt_BR", "pt-br"), ("auto", "en"), ("-x", "en")])
-async def test_espeak_uses_stdin(monkeypatch, language, voice):
-    monkeypatch.setattr(
-        speech.shutil, "which", lambda name: "/bin/espeak-ng" if name == "espeak-ng" else None
-    )
-    run = AsyncMock()
+async def test_cancel_stops_playback(monkeypatch):
+    started, stopped = asyncio.Event(), asyncio.Event()
+
+    async def run(*_args, **_kwargs):
+        started.set()
+        try:
+            await asyncio.Future()
+        finally:
+            stopped.set()
+
     monkeypatch.setattr(speech, "_run", run)
-    assert speech.available()
-    await speech.speak("--help; $(example)", language)
-    run.assert_awaited_once_with(
-        "/bin/espeak-ng", "-v", voice, "--stdin", text="--help; $(example)"
-    )
-
-
-def setup_piper(monkeypatch, tmp_path):
-    model = tmp_path / "voice.onnx"
-    model.touch()
-    Path(str(model) + ".json").write_text("{}")
-    monkeypatch.setenv("VOX2AI_PIPER_MODEL", str(model))
-    monkeypatch.setattr(speech.shutil, "which", lambda name: "/bin/" + name)
-    return model
-
-
-async def test_piper_and_temporary_cleanup(monkeypatch, tmp_path):
-    model = setup_piper(monkeypatch, tmp_path)
-    run = AsyncMock()
-    monkeypatch.setattr(speech, "_run", run)
-    assert speech.available()
-    await speech.speak("Hello", "en")
-    synthesis, playback = run.await_args_list
-    assert synthesis.args[:3] == ("/bin/piper", "--model", str(model))
-    assert synthesis.kwargs == {"text": "Hello"}
-    output = Path(synthesis.args[-1])
-    assert playback.args == ("/bin/paplay", str(output))
-    assert not output.parent.exists()
-
-
-async def test_piper_failure_falls_back(monkeypatch, tmp_path):
-    setup_piper(monkeypatch, tmp_path)
-    run = AsyncMock(side_effect=[AudioError("bad voice"), None])
-    monkeypatch.setattr(speech, "_run", run)
-    await speech.speak("Hello", "en")
-    assert run.await_args_list[-1].args[0] == "/bin/espeak-ng"
-
-
-async def test_piper_cancel_never_falls_back(monkeypatch, tmp_path):
-    setup_piper(monkeypatch, tmp_path)
-    run = AsyncMock(side_effect=asyncio.CancelledError)
-    monkeypatch.setattr(speech, "_run", run)
+    task = asyncio.create_task(speech.speak("Hello", "en"))
+    await asyncio.wait_for(started.wait(), 2)
+    task.cancel()
     with pytest.raises(asyncio.CancelledError):
-        await speech.speak("Hello", "en")
-    assert run.await_count == 1
-    assert not Path(run.await_args.args[-1]).parent.exists()
+        await task
+    assert stopped.is_set()
+
+
+@pytest.mark.parametrize(
+    ("text", "spoken"),
+    [
+        ("custa R$ 899,90", "custa oitocentos e noventa e nove reais e noventa centavos"),
+        ("custa R$ 1.299", "custa mil, duzentos e noventa e nove reais"),
+        ("R$ 0,50 ou R$ 1", "cinquenta centavos ou um real"),
+        ("em 45% e 128 GB", "em quarenta e cinco por cento e cento e vinte e oito gigabytes"),
+        ("às 15:30, 28°C", "às quinze e trinta, vinte e oito graus"),
+        ("às 9h00.", "às nove horas."),
+        ("2,05 km", "dois vírgula zero cinco quilômetros"),
+        ("ação ✅ MP3 no Fedora", "ação  MP3 no Fedora"),
+    ],
+)
+def test_portuguese_numbers_are_spelled_out(text, spoken):
+    assert speech._speakable(text, "pt") == spoken
+    assert any(char.isdigit() for char in speech._speakable(text, "en"))
 
 
 @pytest.mark.parametrize("during_spawn", [False, True])
@@ -98,7 +164,7 @@ async def test_cancel_reaps_process(monkeypatch, during_spawn):
         return process
 
     monkeypatch.setattr(speech.asyncio, "create_subprocess_exec", create)
-    task = asyncio.create_task(speech._run(sys.executable, "-c", "import time; time.sleep(60)"))
+    task = asyncio.create_task(_real_run(sys.executable, "-c", "import time; time.sleep(60)"))
     await asyncio.wait_for(spawned.wait(), 3)
     task.cancel()
     await asyncio.sleep(0)
@@ -111,117 +177,22 @@ async def test_cancel_reaps_process(monkeypatch, during_spawn):
 
 async def test_command_failure():
     with pytest.raises(AudioError, match="exit code 7"):
-        await speech._run(sys.executable, "-c", "raise SystemExit(7)")
+        await _real_run(sys.executable, "-c", "raise SystemExit(7)")
 
 
 async def test_missing_executable():
     with pytest.raises(AudioError, match="Could not run"):
-        await speech._run("/nonexistent/vox2ai-speech-test")
+        await _real_run("/nonexistent/vox2ai-speech-test")
 
 
 async def test_import_does_not_load_whisper_or_audio():
-    await speech._run(
+    await _real_run(
         sys.executable,
         "-c",
         "import sys; import vox2ai.speech; import vox2ai.stt; "
         "assert 'faster_whisper' not in sys.modules; "
         "assert 'sounddevice' not in sys.modules",
     )
-
-
-def test_echo_matching_allows_buffering_delay_and_attenuation():
-    rng = np.random.default_rng(42)
-    reference = rng.normal(0, 0.1, 48000).astype(np.float32)
-    echo = reference[8001:9025] * 0.17
-    voice = rng.normal(0, 0.03, len(echo)).astype(np.float32)
-    assert speech._matches_echo(echo, reference, 13600)
-    assert not speech._matches_echo(voice, reference, 13600)
-    assert not speech._matches_echo(echo + voice, reference, 13600)
-
-
-@pytest.mark.parametrize("scenario", ["echo", "headphones", "overlap", "noise", "manual"])
-async def test_interruptible_playback(monkeypatch, scenario):
-    from faster_whisper import vad
-
-    from vox2ai import audio_input
-
-    rng = np.random.default_rng(42)
-    reference = rng.normal(0, 0.1, 48000).astype(np.float32)
-    stream = Mock()
-    started = asyncio.Event()
-    player_stopped = asyncio.Event()
-    callbacks = []
-
-    def render(output):
-        output.touch()
-        return reference
-
-    def open_stream(**kwargs):
-        assert kwargs["device"] == "3"
-        callbacks.append(kwargs["callback"])
-        return stream
-
-    def vad_result(recent, **_options):
-        # Synthetic signal stands in for the speech decision from the bundled VAD.
-        has_signal = np.count_nonzero(np.abs(recent) > 0.008) >= 3 * speech._BLOCK
-        return [{"start": 0, "end": len(recent)}] if has_signal and scenario != "noise" else []
-
-    finish = asyncio.Event()
-
-    async def run(*args, **_kwargs):
-        if args[0] == "espeak-ng":
-            return
-        started.set()
-        try:
-            await finish.wait()
-        finally:
-            player_stopped.set()
-
-    monkeypatch.setattr(audio_input, "start_input_stream", open_stream)
-    monkeypatch.setattr(vad, "get_speech_timestamps", vad_result)
-    monkeypatch.setattr(speech.shutil, "which", lambda name: name)
-    monkeypatch.setattr(speech, "_prepare_detector", render)
-    monkeypatch.setattr(speech, "_run", run)
-    prefix = bytearray()
-    task = asyncio.create_task(speech.speak_interruptible("hello", "en", "3", prefix))
-    await asyncio.wait_for(started.wait(), 2)
-
-    if scenario == "manual":
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
-    else:
-        for i in range(6):
-            offset = speech._BLOCK * i
-            echo = reference[offset : offset + speech._BLOCK] * 0.12
-            unrelated = rng.normal(0, 0.04, len(echo)).astype(np.float32)
-            chunk = {"echo": echo, "overlap": echo + unrelated}.get(scenario, unrelated)
-            callbacks[0](chunk[:, None], len(chunk), SimpleNamespace(), None)
-            await asyncio.sleep(0.064)
-        expected = scenario in {"headphones", "overlap"}
-        if not expected:
-            assert not task.done()
-            finish.set()
-        assert await asyncio.wait_for(task, 2) is expected
-        assert bool(prefix) is expected
-
-    assert player_stopped.is_set()
-    stream.close.assert_called_once_with()
-
-
-async def test_interruptible_falls_back_when_capture_unavailable(monkeypatch):
-    render = AsyncMock(return_value="player")
-    play = AsyncMock(side_effect=AudioError("no microphone"))
-    ordinary = AsyncMock()
-    monkeypatch.setattr(speech, "_render", render)
-    monkeypatch.setattr(speech, "_prepare_detector", Mock(return_value=np.zeros(1)))
-    monkeypatch.setattr(speech, "_play_monitored", play)
-    monkeypatch.setattr(speech, "speak", ordinary)
-
-    assert not await speech.speak_interruptible("hello", "en", "unavailable")
-    ordinary.assert_awaited_once_with("hello", "en")
-    assert not await speech.speak_interruptible("  ", "en", "unavailable")
-    assert render.await_count == 1
 
 
 async def test_terminate_escalates_to_kill():
@@ -256,3 +227,14 @@ def test_recorder_levels_follow_sample_count():
     assert levels[0].rms == pytest.approx(0.1)
     recorder.cancel()
     assert recorder._level_samples == 0
+
+
+@pytest.mark.parametrize(("voice", "style"), [("", "F1"), ("m5", "M5"), ("removed", "F1")])
+def test_selected_voice_is_used(monkeypatch, voice, style):
+    engine = Mock(sample_rate=10)
+    engine.model.text_processor.validate_text.return_value = (True, [])
+    engine.synthesize.return_value = (np.ones((1, 10), dtype=np.float32), None)
+    monkeypatch.setattr(speech, "_load", lambda: engine)
+    _real_synthesize("Oi", "pt_BR", voice)
+    engine.get_voice_style.assert_called_once_with(style)
+    assert engine.synthesize.call_args.kwargs["lang"] == "pt"

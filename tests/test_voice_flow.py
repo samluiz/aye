@@ -35,11 +35,14 @@ async def voice(tmp_path, monkeypatch):
 
     transcribe = Mock(return_value=stt.TranscriptionResult("oi", "pt"))
     monkeypatch.setattr(desktop_server, "StreamingRecorder", Recorder)
-    monkeypatch.setattr(desktop_server, "last_speech_age", lambda age, _rate: age)
+    monkeypatch.setattr(desktop_server, "last_speech_age", lambda age, _rate, **_options: age)
     monkeypatch.setattr(desktop_server, "load_model", Mock())
     monkeypatch.setattr(desktop_server, "transcribe_audio", transcribe)
+    monkeypatch.setattr(desktop_server, "transcribe_samples", transcribe)
+    monkeypatch.setattr(desktop_server, "_DRAFT_SECONDS", 0.02)
     monkeypatch.setattr(desktop_server, "_SPEECH_CHECK_SECONDS", 0.005)
     monkeypatch.setattr("vox2ai.speech.available", lambda: True)
+    monkeypatch.setattr("vox2ai.speech.prepare", lambda *_args: None)
     monkeypatch.setattr(controller, "_start_prompt_task", AsyncMock())
     controller._config.voice.silence_timeout_ms = 60
     return SimpleNamespace(
@@ -91,7 +94,7 @@ def test_uncertain_language_falls_back_to_the_previous_one(tmp_path, monkeypatch
     guess = SimpleNamespace(language="en", language_probability=0.48)
     model.transcribe.side_effect = [([], guess), ([SimpleNamespace(text="oi")], guess)]
     monkeypatch.setattr(stt, "_load_model", lambda _name: model)
-    result = stt.transcribe_audio(path, previous_language="pt")
+    result = stt.transcribe_audio(path, "small", previous_language="pt")
     assert result == stt.TranscriptionResult("oi", "pt")
     assert model.transcribe.call_args.kwargs["language"] == "pt"
 
@@ -113,3 +116,139 @@ def test_markdown_is_not_read_aloud():
         "snake_case",
         "fica",
     ]
+
+
+def test_low_rumble_is_removed_but_speech_frequencies_stay():
+    time = np.arange(16000) / 16000
+    rumble, tone = np.sin(2 * np.pi * 50 * time), np.sin(2 * np.pi * 400 * time)
+    assert np.abs(stt._remove_rumble(rumble)).max() < 0.05
+    assert np.abs(stt._remove_rumble(tone)).max() > 0.95
+    assert stt._remove_rumble(np.empty(0, dtype=np.float32)).size == 0
+
+
+@pytest.mark.parametrize(("text", "sent"), [("Abre o site.", True), ("Abre o.", False)])
+async def test_a_finished_sentence_is_sent_sooner(voice, monkeypatch, text, sent):
+    monkeypatch.setattr(desktop_server, "_SENTENCE_END_SECONDS", 0.05)
+    voice.controller._config.voice.silence_timeout_ms = 5000
+    voice.transcribe.return_value = stt.TranscriptionResult(text, "pt")
+    await voice.controller.handle_command('{"type":"start_recording"}')
+    voice.recorders[0].age = 0.0
+    await asyncio.sleep(0.02)
+    voice.recorders[0].age = None
+    await asyncio.sleep(0.3)
+    assert voice.controller._start_prompt_task.await_count == sent
+    assert voice.transcribe.call_count == 1  # The draft is used, not repeated.
+    await voice.controller.handle_command('{"type":"cancel"}')
+
+
+async def test_speaking_again_replaces_the_draft(voice, monkeypatch):
+    monkeypatch.setattr(desktop_server, "_SENTENCE_END_SECONDS", 0.4)
+    voice.controller._config.voice.silence_timeout_ms = 5000
+    voice.transcribe.side_effect = [
+        stt.TranscriptionResult("Abre o site.", "pt"),
+        stt.TranscriptionResult("Abre o site. E pesquisa bolo.", "pt"),
+    ]
+    await voice.controller.handle_command('{"type":"start_recording"}')
+    voice.recorders[0].age = 0.0
+    await asyncio.sleep(0.02)
+    voice.recorders[0].age = None
+    await asyncio.sleep(0.25)
+    assert voice.transcribe.call_count == 1
+    voice.recorders[0].age = 0.0  # The user was only pausing.
+    await asyncio.sleep(0.05)
+    voice.recorders[0].age = None
+    await asyncio.wait_for(voice.controller._watch_task, 2)
+    sent = voice.controller._start_prompt_task.await_args.args[0]
+    assert sent == "Abre o site. E pesquisa bolo."
+
+
+def test_parakeet_is_the_default_and_whisper_covers_other_languages(monkeypatch):
+    engine = Mock()
+    engine.recognize.return_value = " Que horas são? "
+    monkeypatch.setattr(stt, "_load_parakeet", lambda: engine)
+    speech_found = [{"start": 0, "end": 16000}]
+    monkeypatch.setattr("faster_whisper.vad.get_speech_timestamps", lambda *_a, **_k: speech_found)
+    samples = np.zeros(16000, dtype=np.float32)
+    result = stt.transcribe_samples(samples, 16000)
+    assert result == stt.TranscriptionResult("Que horas são?", "pt")
+    speech_found.clear()
+    with pytest.raises(NoSpeechError):
+        stt.transcribe_samples(samples, 16000)
+    assert stt._model_for("parakeet", "ja") == "small"
+    assert stt._model_for("parakeet", "pt") == "parakeet"
+
+
+@pytest.mark.parametrize(
+    ("text", "previous", "language"),
+    [
+        ("Abre o YouTube e procura um vídeo.", None, "pt"),
+        ("What is the weather today?", "pt", "en"),
+        ("Firefox", "pt", "pt"),
+        ("Firefox", None, None),
+        ("Abre la carpeta y dime qué hay", None, "es"),
+    ],
+)
+def test_guess_language(text, previous, language):
+    assert stt.guess_language(text, previous) == language
+
+
+async def test_reply_is_spoken_while_it_is_written(tmp_path, monkeypatch):
+    controller, _ = _make_controller(tmp_path)
+    spoken = []
+
+    async def play(clip, *_args):
+        spoken.append(clip)
+
+    monkeypatch.setattr(speech, "_synthesize", lambda text, *_args: (text, 1))
+    monkeypatch.setattr(speech, "_play_clip", play)
+    monkeypatch.setattr(desktop_server, "_ECHO_SECONDS", 0)
+    monkeypatch.setattr(controller, "_handle_start_recording", AsyncMock())
+
+    async def stream(_messages, _tools, on_delta):
+        on_delta("O céu é azul por causa da luz, ")
+        await asyncio.sleep(0.1)
+        assert spoken == ["O céu é azul por causa da luz,"]
+        assert controller.state == ServerState.SPEAKING
+        on_delta("que se espalha no ar.")
+        return SimpleNamespace(
+            content="O céu é azul por causa da luz, que se espalha no ar.", tool_calls=[]
+        )
+
+    monkeypatch.setattr(controller._llm, "stream", stream)
+    controller._voice, controller._language = True, "pt"
+    await controller._start_prompt_task("Por que o céu é azul?", None)
+    await asyncio.wait_for(controller._active_task, 2)
+    assert spoken[1:] == ["que se espalha no ar."]
+    controller._handle_start_recording.assert_awaited_once_with(resume=True)
+
+
+@pytest.mark.parametrize(
+    ("text", "finished"),
+    [
+        ("Abre o navegador.", True),
+        ("Que horas são?", True),
+        ("No.", True),
+        ("Procura um vídeo de.", False),
+        ("Abre o navegador e...", False),
+        ("Aumenta o", False),
+        ("", False),
+    ],
+)
+def test_sounds_finished(text, finished):
+    assert stt.sounds_finished(text) is finished
+
+
+async def test_voice_preview_plays_without_saving(tmp_path, monkeypatch):
+    controller, events = _make_controller(tmp_path)
+    controller._config.voice.language = "pt"
+    speak = AsyncMock()
+    monkeypatch.setattr(speech, "speak", speak)
+    monkeypatch.setattr(speech, "prepare", Mock())
+    await controller.handle_command('{"type":"preview_voice","voice":"m4"}')
+    await controller._preview_task
+    assert speak.await_args.args[1:] == ("pt", "m4")
+    assert [e["playing"] for e in events if e["type"] == "voice_preview"] == [True, False]
+    assert controller.config.voice.voice == ""
+    controller._state = ServerState.LISTENING  # Never talk into an open microphone.
+    await controller.handle_command('{"type":"preview_voice","voice":"m4"}')
+    assert speak.await_count == 1

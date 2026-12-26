@@ -3,7 +3,8 @@
 Runtime prerequisites: XDG RemoteDesktop + ScreenCast portals, PipeWire,
 gst-launch-1.0, gst-inspect-1.0, and pipewiresrc/videoconvert/pngenc/fdsink plugins.
 The private PipeWire remote and selected stream are always used together.
-No persisted permission or restore token is requested.
+In automatic mode the portal's restore token is kept in the system keyring, so GNOME asks
+for the monitor once. Other modes ask every time and never use the token.
 """
 
 from __future__ import annotations
@@ -18,12 +19,15 @@ from typing import Any
 from dbus_next import BusType, Message, MessageType, Variant  # type: ignore[attr-defined]
 from dbus_next.aio import MessageBus  # type: ignore[attr-defined]
 
+from vox2ai.secrets import get_secret_store
+
 DEST = "org.freedesktop.portal.Desktop"
 PATH = "/org/freedesktop/portal/desktop"
 REMOTE = "org.freedesktop.portal.RemoteDesktop"
 CAST = "org.freedesktop.portal.ScreenCast"
 REQUEST = "org.freedesktop.portal.Request"
 SESSION = "org.freedesktop.portal.Session"
+_TOKEN_KEY = "portal:restore_token"
 MAX_PNG = 32 * 1024 * 1024
 
 
@@ -92,8 +96,20 @@ async def capture_pipewire(fd: int, node: int, serial: int | None) -> bytes:
         await process.communicate()
 
 
+def _load_token() -> str | None:
+    with contextlib.suppress(Exception):  # Without a keyring, GNOME simply asks again.
+        return get_secret_store().get(_TOKEN_KEY)
+    return None
+
+
+def _save_token(token: str) -> None:
+    with contextlib.suppress(Exception):
+        get_secret_store().save(_TOKEN_KEY, token)
+
+
 class PortalSession:
-    def __init__(self) -> None:
+    def __init__(self, *, remember: bool = False) -> None:
+        self._remember = remember
         self._bus: Any = None
         self._owner = ""
         self._session = ""
@@ -242,14 +258,17 @@ class PortalSession:
         )
         if created["session_handle"].value != self._session:
             raise RuntimeError("Portal returned an unexpected session handle")
+        persistence: dict[str, Any] = {}
+        if self._remember:
+            persistence["persist_mode"] = Variant("u", 2)  # Until the user revokes it.
+            if saved := await asyncio.to_thread(_load_token):
+                persistence["restore_token"] = Variant("s", saved)
         await self._request(
             REMOTE,
             "SelectDevices",
             "oa{sv}",
             [self._session],
-            {
-                "types": Variant("u", 3),
-            },
+            {"types": Variant("u", 3), **persistence},
         )
         await self._request(
             CAST,
@@ -262,6 +281,10 @@ class PortalSession:
             },
         )
         started = await self._request(REMOTE, "Start", "osa{sv}", [self._session, ""])
+        token_reply = started.get("restore_token")
+        if self._remember and token_reply is not None:
+            # Each token works once, so always keep the newest.
+            await asyncio.to_thread(_save_token, str(token_reply.value))
         if started.get("devices") is None or started["devices"].value & 3 != 3:
             raise RuntimeError("Portal did not grant both keyboard and pointer access")
         streams = started["streams"].value

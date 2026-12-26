@@ -30,7 +30,7 @@ mkdir -p "${SERVICE_DIR}"
 # User services do not source shell profiles. Resolve version-manager symlinks
 # while the installing shell can still see Codex and its Node interpreter.
 SERVICE_PATH="/usr/local/bin:/usr/bin:/bin"
-for tool in piper agy claude opencode node codex; do
+for tool in agy claude opencode node codex; do
   if executable="$(type -P "$tool")"; then
     directory="$(cd -P "$(dirname "$executable")" && pwd -P)"
     if [[ "$directory" =~ ^/[a-zA-Z0-9_./@+-]+$ && ":${SERVICE_PATH}:" != *":$directory:"* ]]; then

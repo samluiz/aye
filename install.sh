@@ -84,6 +84,10 @@ fi
 
 VOX2AI_BIN="${VENV_DIR}/bin/vox2ai"
 
+echo "[vox2ai] Preparing speech recognition and voice (about 1 GB, first time only)..."
+"${VENV_DIR}/bin/python" -c "from vox2ai import speech, stt; stt.load_model(); speech.prepare()" \
+  || echo "[vox2ai] Could not prepare speech now. It will be retried when needed."
+
 echo ""
 VOX2AI_BIN="${VOX2AI_BIN}" bash "${SRC_DIR}/scripts/install_backend_service.sh"
 

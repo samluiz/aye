@@ -248,10 +248,10 @@ async def test_handsfree_restarts_after_playback_and_interrupt(tmp_path, monkeyp
             activity.append("closed")
             return RecordedAudio(tmp_path / "voice.wav", 1.0, 0.1)
 
-    async def speak(text, language, _device, _prefix):
-        activity.append((text, language))
+    async def speak(text, *_args):
+        activity.append(text)
         try:
-            if text == "second":
+            if text[0] == "second":
                 await asyncio.Future()
         finally:
             activity.append("silent")
@@ -261,7 +261,12 @@ async def test_handsfree_restarts_after_playback_and_interrupt(tmp_path, monkeyp
         "vox2ai.desktop_server.transcribe_audio", lambda *_args: TranscriptionResult("oi", "pt")
     )
     monkeypatch.setattr("vox2ai.speech.available", lambda: True)
-    monkeypatch.setattr("vox2ai.speech.speak_interruptible", speak)
+    monkeypatch.setattr("vox2ai.speech._play_clip", speak)
+    monkeypatch.setattr(
+        "vox2ai.speech._synthesize", lambda text, language, _voice: ((text, language), 1)
+    )
+    monkeypatch.setattr("vox2ai.speech.prepare", lambda *_args: None)
+    monkeypatch.setattr("vox2ai.desktop_server._ECHO_SECONDS", 0)
     monkeypatch.setattr(
         controller._llm,
         "stream",
@@ -288,7 +293,7 @@ async def test_desktop_session_image_approval_and_cleanup(tmp_path, monkeypatch,
     desktop = AsyncMock()
     image = "data:image/png;base64,AAAA"
     desktop.execute.side_effect = [image, "Desktop step completed."]
-    monkeypatch.setattr("vox2ai.desktop_server.DesktopControl", lambda: desktop)
+    monkeypatch.setattr("vox2ai.desktop_server.DesktopControl", lambda **_kwargs: desktop)
     responses = [
         LLMResponse(tool_calls=[ToolCall("a", "screen", {})]),
         LLMResponse(tool_calls=[ToolCall("b", "mouse", {"action": "click", "x": 4, "y": 8})]),
@@ -323,7 +328,7 @@ async def test_task_approval_covers_desktop_steps_only_until_the_request_ends(
     controller, events = _make_controller(tmp_path)
     desktop = AsyncMock()
     desktop.execute.return_value = "Desktop step completed."
-    monkeypatch.setattr("vox2ai.desktop_server.DesktopControl", lambda: desktop)
+    monkeypatch.setattr("vox2ai.desktop_server.DesktopControl", lambda **_kwargs: desktop)
     click = {"action": "click", "x": 4, "y": 8}
     responses = [
         LLMResponse(tool_calls=[ToolCall("a", "screen", {})]),

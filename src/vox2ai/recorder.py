@@ -45,10 +45,8 @@ class StreamingRecorder:
         min_duration_seconds: float = 0.5,
         min_rms: float = 0.003,
         input_device: str = "",
-        prefix: bytes = b"",
         on_audio_level: Callable[[AudioLevel], None] | None = None,
     ) -> None:
-        self._prefix = prefix
         self._sample_rate = sample_rate
         self._min_duration = min_duration_seconds
         self._min_rms = min_rms
@@ -65,17 +63,6 @@ class StreamingRecorder:
             if self._stream is not None:
                 raise AudioError("Recording session already active.")
             self._frames.clear()
-            if self._prefix:
-                # The interruption detector supplies mono float32 at 16 kHz.
-                samples = np.frombuffer(self._prefix, dtype=np.float32)
-                if self._sample_rate != 16000:
-                    samples = np.interp(
-                        np.arange(0, len(samples), 16000 / self._sample_rate),
-                        np.arange(len(samples)),
-                        samples,
-                    ).astype(np.float32)
-                self._frames.append(samples[:, None])
-                self._prefix = b""
             self._level_frames.clear()
             self._level_samples = 0
             try:

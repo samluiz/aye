@@ -17,6 +17,7 @@ from dbus_next import MessageType, Variant
 from vox2ai import desktop_control, desktop_portal
 from vox2ai.desktop_control import DESKTOP_TOOLS, DesktopControl
 from vox2ai.desktop_portal import REQUEST, SESSION, PortalSession
+from vox2ai.secrets import FallbackStore
 
 
 def png(width: int = 100, height: int = 50) -> bytes:
@@ -173,7 +174,7 @@ async def test_stale_frame_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None
     control = DesktopControl(backend)
     await control.execute("screen", {})
     assert control._frame is not None
-    now = control._frame[2] + 31
+    now = control._frame[2] + 61
     monkeypatch.setattr(desktop_control.time, "monotonic", lambda: now)
     assert "fresh screen" in await control.execute("keyboard", {"text": "hello"})
     backend.key.assert_not_awaited()
@@ -223,6 +224,7 @@ class FakeBus:
         self.press_entered = asyncio.Event()
         self.block_press = False
         self.fds: list[int] = []
+        self.start_extra: dict[str, Any] = {}
 
     async def connect(self) -> FakeBus:
         return self
@@ -264,6 +266,7 @@ class FakeBus:
                 results = {"session_handle": Variant("s", self.session)}
             if message.member == "Start":
                 results = {
+                    **self.start_extra,
                     "devices": Variant("u", self.devices),
                     "streams": Variant(
                         "a(ua{sv})",
@@ -310,6 +313,25 @@ def bus(monkeypatch: pytest.MonkeyPatch) -> FakeBus:
     monkeypatch.setattr(desktop_portal, "_check_capture", AsyncMock())
     monkeypatch.setattr(desktop_portal, "capture_pipewire", AsyncMock(return_value=png()))
     return fake
+
+
+@pytest.mark.parametrize("remember", [True, False])
+async def test_monitor_choice_is_remembered_only_in_automatic_mode(
+    bus: FakeBus, monkeypatch: pytest.MonkeyPatch, remember: bool
+) -> None:
+    store = FallbackStore()
+    monkeypatch.setattr(desktop_portal, "get_secret_store", lambda: store)
+    bus.start_extra = {"restore_token": Variant("s", "once")}
+    for _ in range(2):
+        control = DesktopControl(remember=remember)
+        await control.execute("screen", {})
+        await control.close()
+        bus.connected = True
+    first, second = (m.body[-1] for m in bus.calls if m.member == "SelectDevices")
+    assert ("persist_mode" in first) is remember
+    assert "restore_token" not in first
+    assert ("restore_token" in second) is remember
+    assert (store.get("portal:restore_token") == "once") is remember
 
 
 async def test_portal_consent_order_matching_and_two_fresh_remotes(bus: FakeBus) -> None:

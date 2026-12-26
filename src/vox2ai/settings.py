@@ -37,6 +37,7 @@ def sanitize_config(config: AppConfig) -> dict[str, Any]:
             "mode": config.voice.mode,
             "whisper_model": config.voice.whisper_model,
             "language": config.voice.language,
+            "voice": config.voice.voice,
             "input_device": config.voice.input_device,
             "auto_finish": config.voice.auto_finish,
             "silence_timeout_ms": config.voice.silence_timeout_ms,

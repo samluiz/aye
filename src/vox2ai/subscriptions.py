@@ -15,6 +15,7 @@ import subprocess
 import tempfile
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -598,22 +599,32 @@ async def _claude_turn(
     raise LLMError("Claude CLI closed before replying.")
 
 
-async def run_claude(
-    config: LLMConfig,
-    messages: list[dict[str, Any]],
-    tools: list[dict[str, Any]],
-    call_tool: Callable[[ToolCall], Awaitable[str]],
-    on_delta: Callable[[str], None],
-) -> str:
-    """Run one agent turn through Claude Code with only vox2ai's tools available."""
+@dataclass
+class _ClaudeProcess:
+    args: list[str]
+    process: asyncio.subprocess.Process
+    directory: tempfile.TemporaryDirectory[str]
+
+    async def close(self) -> None:
+        if self.process.returncode is None:
+            with suppress(ProcessLookupError):
+                os.killpg(self.process.pid, signal.SIGKILL)
+            await self.process.communicate()
+        self.directory.cleanup()
+
+
+_standby: _ClaudeProcess | None = None
+
+
+def _claude_args(config: LLMConfig, system: str, tools: list[dict[str, Any]]) -> list[str]:
     executable = shutil.which("claude")
     if not executable:
         raise LLMError(f"Install the `claude` CLI. {_LOGIN_HINT['claude']}")
     if config.model and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:\[\]-]*", config.model):
         raise LLMError("Invalid Claude model ID.")
-    system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
     names = [_MCP_PREFIX + tool["function"]["name"] for tool in tools]
-    args = [
+    return [
+        executable,
         "--print",
         "--input-format",
         "stream-json",
@@ -640,44 +651,84 @@ async def run_claude(
         "--model",
         config.model or "sonnet",
     ]
-    process = None
-    with tempfile.TemporaryDirectory(prefix="vox2ai-subscription-") as cwd:
-        env = _environment("claude", cwd)
-        try:
-            async with asyncio.timeout(config.timeout_seconds) as deadline:
 
-                async def timed_tool(call: ToolCall) -> str:
-                    # Human review and portal consent have their own time budgets.
-                    deadline.reschedule(None)
-                    try:
-                        return await call_tool(call)
-                    finally:
-                        deadline.reschedule(
-                            asyncio.get_running_loop().time() + config.timeout_seconds
-                        )
 
-                ready, message = await asyncio.to_thread(_probe, "claude", executable, cwd, env)
-                if not ready:
-                    raise LLMError(message)
-                process = await asyncio.create_subprocess_exec(
-                    executable,
-                    *args,
-                    cwd=cwd,
-                    env=env,
-                    start_new_session=True,
-                    stdin=asyncio.subprocess.PIPE,
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.DEVNULL,
-                    limit=2**25,
-                )
-                turn = [m for m in messages if m["role"] != "system"]
-                return await _claude_turn(process, turn, tools, timed_tool, on_delta)
-        except TimeoutError:
-            raise LLMError("Claude request timed out.") from None
-        except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
-            raise LLMError("Claude CLI failed to exchange messages.") from None
-        finally:
-            if process is not None and process.returncode is None:
-                with suppress(ProcessLookupError):
-                    os.killpg(process.pid, signal.SIGKILL)
-                await process.communicate()
+async def _start_claude(args: list[str]) -> _ClaudeProcess:
+    directory = tempfile.TemporaryDirectory(prefix="vox2ai-subscription-")
+    try:
+        env = _environment("claude", directory.name)
+        ready, message = await asyncio.to_thread(_probe, "claude", args[0], directory.name, env)
+        if not ready:
+            raise LLMError(message)
+        process = await asyncio.create_subprocess_exec(
+            *args,
+            cwd=directory.name,
+            env=env,
+            start_new_session=True,
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+            limit=2**25,
+        )
+    except BaseException:
+        directory.cleanup()
+        raise
+    return _ClaudeProcess(args, process, directory)
+
+
+async def prewarm_claude(config: LLMConfig, system: str, tools: list[dict[str, Any]]) -> None:
+    """Start the CLI while the user is still talking. Nothing is sent until run_claude."""
+    global _standby
+    args = _claude_args(config, system, tools)
+    if _standby and _standby.args == args and _standby.process.returncode is None:
+        return
+    await discard_claude()
+    started = await _start_claude(args)
+    await discard_claude()
+    _standby = started
+
+
+async def discard_claude() -> None:
+    """Stop a prewarmed CLI that was not used."""
+    global _standby
+    unused, _standby = _standby, None
+    if unused is not None:
+        await unused.close()
+
+
+async def run_claude(
+    config: LLMConfig,
+    messages: list[dict[str, Any]],
+    tools: list[dict[str, Any]],
+    call_tool: Callable[[ToolCall], Awaitable[str]],
+    on_delta: Callable[[str], None],
+) -> str:
+    """Run one agent turn through Claude Code with only vox2ai's tools available."""
+    global _standby
+    system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
+    args = _claude_args(config, system, tools)
+    claude = None
+    if _standby and _standby.args == args and _standby.process.returncode is None:
+        claude, _standby = _standby, None
+    try:
+        async with asyncio.timeout(config.timeout_seconds) as deadline:
+
+            async def timed_tool(call: ToolCall) -> str:
+                # Human review and portal consent have their own time budgets.
+                deadline.reschedule(None)
+                try:
+                    return await call_tool(call)
+                finally:
+                    deadline.reschedule(asyncio.get_running_loop().time() + config.timeout_seconds)
+
+            if claude is None:
+                claude = await _start_claude(args)
+            turn = [m for m in messages if m["role"] != "system"]
+            return await _claude_turn(claude.process, turn, tools, timed_tool, on_delta)
+    except TimeoutError:
+        raise LLMError("Claude request timed out.") from None
+    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+        raise LLMError("Claude CLI failed to exchange messages.") from None
+    finally:
+        if claude is not None:
+            await claude.close()

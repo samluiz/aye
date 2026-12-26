@@ -27,5 +27,6 @@ pytest
 
 ## Safety model
 
-- `src/vox2ai/commands.py` enforces `blocked_patterns` (always rejected) and `requires_approval` (`ask` vs `safe_only`).
-- `AgentLoop` pauses on an `asyncio.Future` awaiting `approve_tool` / `deny_tool` before executing any tool requiring confirmation (`write_file`, unapproved `run_command`, `open_target` in `ask` mode).
+- `src/vox2ai/commands.py` enforces `blocked_patterns` (always rejected) and `requires_approval` (`ask`, `safe_only` or `auto`). In `auto`, only actions matched by the `is_dangerous_*` rules ask, plus desktop steps the model marks `sensitive`.
+- Requests made by voice are also confirmed by voice (`voice_approval.py`). Only a clear yes counts; unclear speech leaves the approval pending.
+- `AgentLoop` pauses on an `asyncio.Future` awaiting `approve_tool` / `deny_tool` before executing any tool requiring confirmation (`write_file`, unapproved `run_command`, `open_target` in `ask` mode, risky actions in `auto` mode).
