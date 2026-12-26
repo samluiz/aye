@@ -8,6 +8,7 @@ import {Connection} from './connection.js';
 import {State} from './state.js';
 
 const MAX_WAVEFORM_BARS = 14;
+const DESKTOP_TOOLS = ['screen', 'mouse', 'keyboard'];
 
 export const Controller = class Controller {
     constructor(settings, soundFeedback = null, notifications = null) {
@@ -229,10 +230,11 @@ export const Controller = class Controller {
         this._setState({attachedScreen: null});
     }
 
-    approveTool() {
+    approveTool(forTask = false) {
         if (!this.state.pendingApproval || this.state.pendingApproval.blocked)
             return;
-        const desktopTool = ['screen', 'mouse', 'keyboard'].includes(this.state.pendingApproval.tool);
+        const desktopTool = DESKTOP_TOOLS.includes(this.state.pendingApproval.tool);
+        const payload = {type: 'approve_tool', ...forTask ? {for_task: true} : {}};
         this._clearApprovalDispatch();
         this._setState({pendingApproval: null});
         if (desktopTool) {
@@ -242,11 +244,11 @@ export const Controller = class Controller {
                 if (generation !== this._approvalGeneration)
                     return false;
                 this._approvalTimer = null;
-                this._send({type: 'approve_tool'});
+                this._send(payload);
                 return false;
             });
         } else {
-            this._send({type: 'approve_tool'});
+            this._send(payload);
         }
     }
 
@@ -346,6 +348,9 @@ export const Controller = class Controller {
         }
 
         case 'tool_started': {
+            // An open popup would cover the target and take keyboard focus.
+            if (DESKTOP_TOOLS.includes(event.tool))
+                this._popupHandler?.close();
             const messages = [
                 ...this.state.messages,
                 {
@@ -401,6 +406,7 @@ export const Controller = class Controller {
                     risk: event.risk || 'medium',
                     detail: event.detail || '',
                     blocked: !!event.blocked,
+                    taskScope: !!event.task_scope,
                 },
             });
             if (this._popupHandler)

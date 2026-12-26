@@ -39,8 +39,9 @@
 }
 
 .vox2ai-shell {
-  min-width: 440px;
+  width: 440px;
   max-height: 760px;
+  padding: 14px;
 }
 
 .vox2ai-scroll {
@@ -57,8 +58,18 @@
 }
 
 .vox2ai-header {
-  padding: 8px 14px 2px;
-  spacing: 6px;
+  min-height: 32px;
+}
+
+.vox2ai-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.vox2ai-status {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.55);
 }
 
 .vox2ai-pill-button {
@@ -72,7 +83,7 @@
 }
 
 .vox2ai-pill-label {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.88);
 }
@@ -93,81 +104,81 @@
   color: rgba(255, 255, 255, 0.8);
 }
 
-.vox2ai-content {
-  padding: 6px 12px 4px;
-}
-
-.vox2ai-composer {
-  padding: 4px 14px 10px;
-  spacing: 6px;
-}
-
 .vox2ai-input-container {
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.08);
-  spacing: 4px;
-  x_expand: true;
-  padding: 0 6px;
+  border-radius: 22px;
+  background-color: rgba(255, 255, 255, 0.08);
+  padding: 6px 6px 6px 8px;
 }
 
-.vox2ai-input-container:focus-within {
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.vox2ai-prompt-input {
-  border-radius: 18px;
-  padding: 8px 8px;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.9);
-  font-size: 12px;
-  min-height: 36px;
-  x_expand: true;
-  selection-background-color: #8b9cff;
-  selected-color: #0f0f0f;
-}
-
+.vox2ai-prompt-input,
+.vox2ai-prompt-input:hover,
 .vox2ai-prompt-input:focus {
-  background: transparent;
-}
-
-.vox2ai-inline-send,
-.vox2ai-record-btn,
-.vox2ai-camera-btn {
-  min-width: 28px;
-  min-height: 28px;
-  border-radius: 14px;
-  padding: 0;
-  margin: 2px;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.7);
-}
-
-.vox2ai-inline-send:hover,
-.vox2ai-record-btn:hover,
-.vox2ai-camera-btn:hover {
-  background: rgba(255, 255, 255, 0.06);
+  padding: 4px 8px;
+  border: none;
+  box-shadow: none;
+  background-color: transparent;
   color: rgba(255, 255, 255, 0.95);
+  font-size: 14px;
 }
 
-.vox2ai-inline-send .vox2ai-composer-btn-icon,
-.vox2ai-record-btn .vox2ai-composer-btn-icon,
-.vox2ai-camera-btn .vox2ai-composer-btn-icon {
-  icon-size: 16px;
+.vox2ai-icon-button {
+  width: 32px;
+  height: 32px;
+  border-radius: 16px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.vox2ai-icon-button:hover,
+.vox2ai-icon-button:focus {
+  background-color: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.vox2ai-icon-button:checked {
+  background-color: #ff5a64;
+  color: #ffffff;
+}
+
+.vox2ai-icon-button:insensitive {
+  color: rgba(255, 255, 255, 0.3);
+}
+
+.vox2ai-send,
+.vox2ai-send:hover,
+.vox2ai-send:focus {
+  background-color: -st-accent-color;
+  color: -st-accent-fg-color;
+}
+
+.vox2ai-send:insensitive {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.vox2ai-toggle {
+  border-radius: 16px;
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 600;
   color: rgba(255, 255, 255, 0.85);
+  background-color: rgba(255, 255, 255, 0.08);
 }
 
-.vox2ai-inline-send:hover .vox2ai-composer-btn-icon,
-.vox2ai-record-btn:hover .vox2ai-composer-btn-icon,
-.vox2ai-camera-btn:hover .vox2ai-composer-btn-icon {
-  color: rgba(255, 255, 255, 1);
+.vox2ai-toggle-box {
+  spacing: 8px;
 }
 
-.vox2ai-red-dot {
-  border-radius: 14px;
-  background: #ff5a64;
-  width: 12px;
-  height: 12px;
-  margin: auto;
+.vox2ai-toggle:hover,
+.vox2ai-toggle:focus {
+  background-color: rgba(255, 255, 255, 0.15);
+}
+
+.vox2ai-toggle:checked {
+  background-color: -st-accent-color;
+  color: -st-accent-fg-color;
+}
+
+.vox2ai-toggle:insensitive {
+  color: rgba(255, 255, 255, 0.35);
 }
 
 .vox2ai-composer-btn-label {
@@ -196,9 +207,9 @@
 }
 
 .vox2ai-hint {
-  font-size: 12px;
+  font-size: 13px;
   color: rgba(255, 255, 255, 0.5);
-  padding: 2px 0 4px;
+  padding: 0;
 }
 
 .vox2ai-state-message {
@@ -214,7 +225,7 @@
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.08);
   color: rgba(255, 255, 255, 0.9);
-  font-size: 12px;
+  font-size: 13px;
   min-height: 20px;
 }
 
@@ -241,7 +252,7 @@
 }
 
 .vox2ai-listening-label {
-  font-size: 12px;
+  font-size: 13px;
   color: rgba(255, 255, 255, 0.55);
   padding: 2px 0;
 }
@@ -263,15 +274,15 @@
 }
 
 .vox2ai-message-user {
-  font-size: 12px;
+  font-size: 14px;
   color: rgba(255, 255, 255, 0.82);
-  padding: 6px 9px;
-  border-radius: 10px 10px 4px 10px;
-  background: rgba(139, 156, 255, 0.12);
+  padding: 8px 12px;
+  border-radius: 12px;
+  background-color: rgba(255, 255, 255, 0.08);
 }
 
 .vox2ai-message-assistant {
-  font-size: 12px;
+  font-size: 14px;
   color: rgba(255, 255, 255, 0.9);
 }
 
@@ -280,7 +291,7 @@
 }
 
 .vox2ai-markdown-paragraph {
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.45;
   color: rgba(255, 255, 255, 0.9);
 }
@@ -295,12 +306,12 @@
 
 .vox2ai-markdown-list-marker {
   min-width: 16px;
-  font-size: 12px;
+  font-size: 14px;
   color: rgba(255, 255, 255, 0.45);
 }
 
 .vox2ai-markdown-list-item {
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.4;
   color: rgba(255, 255, 255, 0.88);
 }
@@ -324,7 +335,7 @@
 
 .vox2ai-code-text {
   font-family: monospace;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.35;
   color: rgba(255, 255, 255, 0.9);
 }
@@ -332,7 +343,7 @@
 .vox2ai-code-copy-button {
   padding: 3px 7px;
   border-radius: 6px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.72);
   background: rgba(255, 255, 255, 0.08);
@@ -359,10 +370,9 @@
 }
 
 .vox2ai-processing-label {
-  font-size: 12px;
+  font-size: 13px;
   color: rgba(255, 255, 255, 0.55);
-  text-align: center;
-  padding: 12px 0;
+  padding: 4px 0;
 }
 
 /* ── Command approval ─────────────────────────────── */
@@ -375,14 +385,14 @@
 
 .vox2ai-command-text {
   font-family: monospace;
-  font-size: 11px;
+  font-size: 12px;
   color: rgba(255, 255, 255, 0.9);
   padding: 4px 0;
 }
 
 .vox2ai-command-output {
   font-family: monospace;
-  font-size: 10px;
+  font-size: 12px;
   color: rgba(255, 255, 255, 0.78);
   padding: 7px 8px;
   border-radius: 8px;
@@ -394,7 +404,7 @@
 }
 
 .vox2ai-risk {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   padding: 3px 0;
 }
@@ -410,13 +420,13 @@
 }
 
 .vox2ai-detail {
-  font-size: 11px;
+  font-size: 12px;
   color: rgba(255, 255, 255, 0.5);
   padding: 1px 0;
 }
 
 .vox2ai-copy-feedback {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: #4ade80;
   padding: 5px 0 0;
@@ -425,9 +435,9 @@
 /* ── Buttons ──────────────────────────────────────── */
 
 .vox2ai-button {
-  padding: 6px 12px;
-  border-radius: 6px;
-  font-size: 11px;
+  padding: 7px 14px;
+  border-radius: 16px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -436,12 +446,12 @@
 }
 
 .vox2ai-primary-button {
-  background: #8b9cff;
-  color: #0f0f0f;
+  background-color: -st-accent-color;
+  color: -st-accent-fg-color;
 }
 
 .vox2ai-primary-button:hover {
-  background: #a0b0ff;
+  box-shadow: inset 0 0 0 100px rgba(255, 255, 255, 0.1);
 }
 
 .vox2ai-record-button {
@@ -494,7 +504,7 @@
 }
 
 .vox2ai-screen-attachment-title {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.88);
 }
@@ -611,7 +621,7 @@
 /* ── Error ────────────────────────────────────────── */
 
 .vox2ai-error {
-  font-size: 12px;
+  font-size: 13px;
   color: #ff8a8a;
   padding: 4px 0;
 }

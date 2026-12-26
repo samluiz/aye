@@ -37,15 +37,6 @@ def stream(*events):
             ],
         ),
         (
-            "claude",
-            "claude",
-            "sonnet",
-            [
-                {"type": "stream_event", "event": {"delta": {"type": "text_delta", "text": "OK"}}},
-                {"type": "result", "subtype": "success", "result": "OK"},
-            ],
-        ),
-        (
             "opencode",
             "opencode",
             "opencode-go/kimi-k3",
@@ -69,11 +60,7 @@ async def test_subscription_turn(monkeypatch, provider, executable, model, event
         assert "ANTHROPIC_API_KEY" not in kwargs["env"]
         assert "OPENCODE_API_KEY" not in kwargs["env"]
         assert kwargs["stderr"] == subprocess.DEVNULL
-        if provider == "claude":
-            assert args[args.index("--tools") + 1] == ""
-            assert "--strict-mcp-config" in args
-            assert "--safe-mode" in args
-        elif provider == "gemini":
+        if provider == "gemini":
             settings = json.loads(args[args.index("--settings") + 1])
             assert settings["toolPermission"] == "strict"
             assert "command(*)" in settings["permissions"]["deny"]
@@ -119,7 +106,6 @@ def test_rejects_tool_history_and_external_model():
     [
         ("opencode", {"type": "tool_use", "part": {"text": "private tool output"}}),
         ("gemini", {"event": "step_update", "step_update": {"step_type": "tool"}}),
-        ("claude", {"type": "stream_event", "event": {"content_block": {"type": "tool_use"}}}),
     ],
 )
 async def test_native_tool_events_abort(provider, event):
@@ -196,3 +182,83 @@ async def test_timeout_kills_owned_process_group(monkeypatch):
         await subscriptions.run_subscription(config, [{"role": "user", "content": "hi"}], Mock())
     kill_group.assert_called_once_with(process.pid, subscriptions.signal.SIGKILL)
     process.communicate.assert_awaited_once()
+
+
+def rpc(request_id, method, **params):
+    message = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+    request = {"subtype": "mcp_message", "server_name": "vox2ai", "message": message}
+    return {"type": "control_request", "request_id": request_id, "request": request}
+
+
+def text(value):
+    delta = {"type": "text_delta", "text": value}
+    return {"type": "stream_event", "event": {"delta": delta}}
+
+
+TOOLS = [{"type": "function", "function": {"name": "screen", "parameters": {"type": "object"}}}]
+DONE = {"type": "result", "subtype": "success", "result": "Done"}
+
+
+async def claude(monkeypatch, *events, call_tool=None, messages=None):
+    process = Mock(stdout=stream(*events), stdin=Mock(drain=AsyncMock()), returncode=0)
+    spawn = AsyncMock(return_value=process)
+    monkeypatch.setattr(subscriptions.shutil, "which", lambda name: f"/bin/{name}")
+    monkeypatch.setattr(subscriptions, "_probe", Mock(return_value=(True, "ready")))
+    monkeypatch.setattr(subscriptions.asyncio, "create_subprocess_exec", spawn)
+    config = LLMConfig.model_construct(provider="claude", model="", timeout_seconds=5)
+    reply = await subscriptions.run_claude(
+        config,
+        messages or [{"role": "system", "content": "sys"}, {"role": "user", "content": "private"}],
+        TOOLS,
+        call_tool or AsyncMock(return_value="ok"),
+        Mock(),
+    )
+    sent = [json.loads(call.args[0]) for call in process.stdin.write.call_args_list]
+    return reply, sent, spawn.call_args
+
+
+async def test_claude_serves_only_vox2ai_tools_and_returns_images(monkeypatch):
+    call_tool = AsyncMock(return_value="data:image/png;base64,QUJD")
+    reply, sent, spawned = await claude(
+        monkeypatch,
+        rpc("a", "tools/list"),
+        text("Looking."),
+        rpc("b", "tools/call", name="screen", arguments={}),
+        rpc("c", "tools/call", name="Bash", arguments={}),
+        text("Done."),
+        DONE,
+        call_tool=call_tool,
+    )
+    assert reply == "Looking.\n\nDone."
+    args = spawned.args
+    assert args[args.index("--tools") + 1] == ""
+    assert args[args.index("--allowedTools") + 1] == "mcp__vox2ai__screen"
+    assert "--safe-mode" in args and "--strict-mcp-config" in args
+    assert "private" not in " ".join(args)
+    assert "ANTHROPIC_API_KEY" not in spawned.kwargs["env"]
+    results = {
+        m["response"]["request_id"]: m["response"]["response"]["mcp_response"]["result"]
+        for m in sent
+        if m["type"] == "control_response"
+    }
+    assert [tool["name"] for tool in results["a"]["tools"]] == ["screen"]
+    assert results["b"]["content"][0] == {"type": "image", "data": "QUJD", "mimeType": "image/png"}
+    assert results["c"]["isError"]
+    call_tool.assert_awaited_once()
+
+
+async def test_claude_receives_attached_image(monkeypatch):
+    content = [
+        {"type": "text", "text": "What is this?"},
+        {"type": "image_url", "image_url": {"url": "data:image/png;base64,QUJD"}},
+    ]
+    _, sent, _ = await claude(monkeypatch, DONE, messages=[{"role": "user", "content": content}])
+    image, question = sent[1]["message"]["content"]
+    assert image["source"] == {"type": "base64", "media_type": "image/png", "data": "QUJD"}
+    assert question["text"] == "What is this?"
+
+
+async def test_claude_native_tool_aborts(monkeypatch):
+    block = {"content_block": {"type": "tool_use", "name": "Bash"}}
+    with pytest.raises(LLMError, match="does not provide"):
+        await claude(monkeypatch, {"type": "stream_event", "event": block})

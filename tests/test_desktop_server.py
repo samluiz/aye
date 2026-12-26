@@ -317,6 +317,51 @@ async def test_desktop_session_image_approval_and_cleanup(tmp_path, monkeypatch,
     assert not controller.session().desktop
 
 
+async def test_task_approval_covers_desktop_steps_only_until_the_request_ends(
+    tmp_path, monkeypatch
+):
+    controller, events = _make_controller(tmp_path)
+    desktop = AsyncMock()
+    desktop.execute.return_value = "Desktop step completed."
+    monkeypatch.setattr("vox2ai.desktop_server.DesktopControl", lambda: desktop)
+    click = {"action": "click", "x": 4, "y": 8}
+    responses = [
+        LLMResponse(tool_calls=[ToolCall("a", "screen", {})]),
+        LLMResponse(tool_calls=[ToolCall("b", "mouse", click)]),
+        LLMResponse(tool_calls=[ToolCall("c", "run_command", {"command": "echo hi"})]),
+        LLMResponse("ok"),
+        LLMResponse(tool_calls=[ToolCall("d", "screen", {})]),
+        LLMResponse("ok"),
+    ]
+    monkeypatch.setattr(controller._llm, "stream", AsyncMock(side_effect=responses))
+
+    def asked():
+        return [e["tool"] for e in events if e["type"] == "tool_approval_required"]
+
+    async def request(text):
+        await controller.handle_command('{"type":"set_desktop","enabled":true}')
+        await controller.handle_command(json.dumps({"type": "submit_prompt", "text": text}))
+        return controller._active_task
+
+    task = await request("first")
+    await wait_state(controller, ServerState.APPROVAL_REQUIRED)
+    await controller.handle_command('{"type":"approve_tool","for_task":true}')
+    async with asyncio.timeout(3):
+        while len(asked()) < 2:
+            await asyncio.sleep(0.005)
+    # The click ran without a prompt. The command still asks, and cannot be widened.
+    assert asked() == ["screen", "run_command"]
+    assert desktop.execute.await_count == 2
+    await controller.handle_command('{"type":"approve_tool","for_task":true}')
+    await task
+
+    task = await request("second")
+    await wait_state(controller, ServerState.APPROVAL_REQUIRED)
+    assert asked()[-1] == "screen" and len(asked()) == 3
+    await controller.handle_command('{"type":"deny_tool"}')
+    await task
+
+
 async def test_real_authenticated_socket_and_early_stream(tmp_path, monkeypatch):
     import websockets
     from websockets.exceptions import InvalidStatus
@@ -433,7 +478,7 @@ async def test_codex_uses_shared_approval_gate(tmp_path, monkeypatch):
     assert any(e["type"] == "answer_done" and e["text"] == "Stopped" for e in events)
 
 
-@pytest.mark.parametrize("provider", ["gemini", "claude", "opencode"])
+@pytest.mark.parametrize("provider", ["gemini", "opencode"])
 async def test_subscription_dispatch(tmp_path, monkeypatch, provider):
     controller, events = _make_controller(tmp_path)
     controller.config.llm.provider = provider
@@ -491,3 +536,12 @@ def test_provider_switch_does_not_forward_credentials(monkeypatch):
         result = apply_settings_patch(cfg, {"llm": {"provider": provider}})
         assert not result.llm.base_url
         assert not resolve_api_key(result.llm)
+
+
+@pytest.mark.parametrize(("provider", "allowed"), [("claude", True), ("gemini", False)])
+async def test_desktop_control_depends_on_provider_tools(tmp_path, provider, allowed):
+    controller, events = _make_controller(tmp_path)
+    controller._config.llm.provider = provider
+    await controller.handle_command('{"type":"set_desktop","enabled":true}')
+    assert controller._desktop is allowed
+    assert any("text chat only" in e.get("message", "") for e in events) is not allowed

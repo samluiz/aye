@@ -181,6 +181,41 @@ def _inputs(messages: list[dict[str, Any]]) -> tuple[str, list[dict[str, Any]]]:
     return "\n\n".join(instructions), inputs
 
 
+async def _initialize(transport: _Transport) -> None:
+    await transport.request(
+        "initialize",
+        {
+            "clientInfo": {"name": "vox2ai", "version": "1.0"},
+            "capabilities": {"experimentalApi": True},
+        },
+    )
+    await transport.send({"method": "initialized", "params": {}})
+
+
+async def list_account_models() -> list[dict[str, str]]:
+    """List the models Codex offers this account, without starting a turn."""
+    executable = shutil.which("codex")
+    if not executable:
+        raise LLMError("Install the Codex CLI and run `codex login`.")
+    transport: _Transport | None = None
+    with tempfile.TemporaryDirectory(prefix="vox2ai-account-") as cwd:
+        try:
+            async with asyncio.timeout(15):
+                transport = await _open_transport(executable, cwd)
+                await _initialize(transport)
+                result = await transport.request("model/list", {})
+                return [
+                    {"id": item["model"], "label": item.get("displayName") or item["model"]}
+                    for item in result["data"]
+                    if not item.get("hidden")
+                ]
+        except (LLMError, OSError, ValueError, KeyError, TypeError, AttributeError, TimeoutError):
+            raise LLMError("Could not load models. Run `codex login`.") from None
+        finally:
+            if transport is not None:
+                await transport.close()
+
+
 async def _run(
     transport: _Transport,
     config: LLMConfig,
@@ -190,14 +225,7 @@ async def _run(
     on_delta: Callable[[str], None],
     cwd: str,
 ) -> str:
-    await transport.request(
-        "initialize",
-        {
-            "clientInfo": {"name": "vox2ai", "version": "1.0"},
-            "capabilities": {"experimentalApi": True},
-        },
-    )
-    await transport.send({"method": "initialized", "params": {}})
+    await _initialize(transport)
     account = await transport.request("account/read", {"refreshToken": False})
     if (account.get("account") or {}).get("type") != "chatgpt":
         raise LLMError("Sign in to ChatGPT with the Codex app or CLI first.")

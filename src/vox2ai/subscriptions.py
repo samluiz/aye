@@ -1,4 +1,7 @@
-"""Text-only turns through installed, signed-in provider CLIs."""
+"""Turns through installed, signed-in provider CLIs.
+
+Claude Code can call vox2ai's own tools. Antigravity and OpenCode are text only.
+"""
 
 from __future__ import annotations
 
@@ -10,13 +13,14 @@ import shutil
 import signal
 import subprocess
 import tempfile
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
 from vox2ai.config import LLMConfig
 from vox2ai.errors import LLMError
+from vox2ai.llm import ToolCall
 
 _CLI = {"gemini": "agy", "claude": "claude", "opencode": "opencode"}
 _GO_PREFIX = "opencode-go/"
@@ -81,6 +85,8 @@ def _environment(provider: str, cwd: str) -> dict[str, str]:
         env["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true"
     else:
         env["DISABLE_AUTOUPDATER"] = "1"
+        # Approvals wait for the user, so a tool call can take minutes.
+        env["MCP_TOOL_TIMEOUT"] = "3600000"
     return env
 
 
@@ -200,6 +206,52 @@ def check_subscription(provider: str) -> tuple[bool, str]:
         return _probe(provider, executable, cwd, _environment(provider, cwd))
 
 
+def list_subscription_models(provider: str) -> list[dict[str, str]]:
+    """List models through the provider CLI without sending a chat prompt."""
+    if provider == "claude":
+        # Claude Code has no list command. Its aliases always follow the latest release.
+        return [
+            {"id": name, "label": f"{name.title()} (latest)"}
+            for name in ("sonnet", "opus", "haiku", "fable")
+        ]
+    executable = shutil.which(_CLI[provider])
+    if not executable:
+        raise LLMError(f"Install the `{_CLI[provider]}` CLI. {_LOGIN_HINT[provider]}")
+    failure = f"Could not load models. {_LOGIN_HINT[provider]}"
+    with tempfile.TemporaryDirectory(prefix="vox2ai-subscription-") as cwd:
+        command = (
+            [*_gemini_command(executable, cwd), "models"]
+            if provider == "gemini"
+            else [executable, "--pure", "models", "opencode-go"]
+        )
+        try:
+            result = subprocess.run(
+                command,
+                cwd=cwd,
+                env=_environment(provider, cwd),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                timeout=20,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            raise LLMError(failure) from None
+    models = []
+    for line in result.stdout.decode(errors="replace").splitlines():
+        model, _, label = line.strip().partition("\t")
+        if provider == "opencode":
+            if not model.startswith(_GO_PREFIX):
+                continue
+            model = model.removeprefix(_GO_PREFIX)
+        elif not label:
+            continue
+        models.append({"id": model, "label": label.strip() or model})
+    if result.returncode or not models:
+        raise LLMError(failure)
+    return models
+
+
 def _prompt(messages: list[dict[str, Any]]) -> str:
     transcript = []
     for message in messages:
@@ -238,30 +290,6 @@ def _request(provider: str, model: str, prompt: str) -> tuple[list[str], bytes]:
             "Vox2ai chat",
             "--model",
             _GO_PREFIX + model,
-        ], prompt.encode()
-    if provider == "claude":
-        return [
-            "--print",
-            "--output-format",
-            "stream-json",
-            "--verbose",
-            "--include-partial-messages",
-            "--safe-mode",
-            "--setting-sources",
-            "",
-            "--strict-mcp-config",
-            "--mcp-config",
-            "{}",
-            "--disallowedTools",
-            "mcp__*",
-            "--tools",
-            "",
-            "--disable-slash-commands",
-            "--no-session-persistence",
-            "--settings",
-            '{"disableAllHooks":true}',
-            "--model",
-            model or "sonnet",
         ], prompt.encode()
     settings = {
         "toolPermission": "strict",
@@ -329,20 +357,6 @@ async def _read_turn(
                 completed = True
                 if not chunks:
                     delta = result.get("response")
-        elif provider == "claude":
-            if kind == "stream_event":
-                update = _object(event.get("event"))
-                if _object(update.get("content_block")).get("type") == "tool_use":
-                    raise LLMError("Claude attempted a native tool call in chat mode.")
-                part = _object(update.get("delta"))
-                if part.get("type") == "text_delta":
-                    delta = part.get("text")
-            elif kind == "result":
-                if event.get("is_error") or event.get("subtype") != "success":
-                    raise LLMError("Claude CLI did not complete the chat turn.")
-                completed = True
-                if not chunks:
-                    delta = event.get("result")
         else:
             if kind == "tool_use":
                 raise LLMError("OpenCode attempted a native tool call in chat mode.")
@@ -385,7 +399,7 @@ async def run_subscription(
 ) -> str:
     """Run one bounded text turn with no native tool execution path."""
     provider = str(config.provider)
-    if provider not in _CLI:
+    if provider not in ("gemini", "opencode"):
         raise LLMError("Unsupported subscription provider.")
     executable = shutil.which(_CLI[provider])
     if not executable:
@@ -431,6 +445,237 @@ async def run_subscription(
             raise LLMError(f"{provider} subscription request timed out.") from None
         except (OSError, ValueError, subprocess.TimeoutExpired):
             raise LLMError(f"{provider} CLI failed to exchange chat messages.") from None
+        finally:
+            if process is not None and process.returncode is None:
+                with suppress(ProcessLookupError):
+                    os.killpg(process.pid, signal.SIGKILL)
+                await process.communicate()
+
+
+_MCP_PREFIX = "mcp__vox2ai__"
+_MAX_TOOL_CALLS = 24
+
+
+def _claude_content(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Flatten the conversation into one user message, keeping attached images."""
+    text: list[str] = []
+    images: list[dict[str, Any]] = []
+    for message in messages:
+        content = message.get("content") or ""
+        parts: list[dict[str, Any]] = (
+            content if isinstance(content, list) else [{"type": "text", "text": content}]
+        )
+        for part in parts:
+            if part.get("type") == "text":
+                text.append(
+                    f"[{message['role']}]\n{part['text']}" if messages[1:] else part["text"]
+                )
+            elif part.get("type") == "image_url":
+                header, _, data = part["image_url"]["url"].partition(";base64,")
+                media_type = header.removeprefix("data:")
+                source = {"type": "base64", "media_type": media_type, "data": data}
+                images.append({"type": "image", "source": source})
+    return [*images, {"type": "text", "text": "\n\n".join(text)}]
+
+
+def _tool_result(output: str) -> dict[str, Any]:
+    header, separator, data = output.partition(";base64,")
+    if separator and header.startswith("data:image/"):
+        media_type = header.removeprefix("data:")
+        return {"content": [{"type": "image", "data": data, "mimeType": media_type}]}
+    return {"content": [{"type": "text", "text": output}]}
+
+
+async def _claude_turn(
+    process: asyncio.subprocess.Process,
+    messages: list[dict[str, Any]],
+    tools: list[dict[str, Any]],
+    call_tool: Callable[[ToolCall], Awaitable[str]],
+    on_delta: Callable[[str], None],
+) -> str:
+    """Exchange one turn, serving vox2ai's tools over the CLI's in-process MCP channel."""
+    assert process.stdin is not None and process.stdout is not None
+    stdin = process.stdin
+
+    async def send(payload: dict[str, Any]) -> None:
+        stdin.write(json.dumps(payload).encode() + b"\n")
+        await stdin.drain()
+
+    functions = [tool["function"] for tool in tools]
+    names = {function["name"] for function in functions}
+    calls = 0
+
+    async def answer(rpc: dict[str, Any]) -> dict[str, Any]:
+        nonlocal calls
+        method, params = rpc.get("method"), _object(rpc.get("params"))
+        if method == "initialize":
+            return {
+                "protocolVersion": params.get("protocolVersion"),
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "vox2ai", "version": "1"},
+            }
+        if method == "tools/list":
+            return {
+                "tools": [
+                    {
+                        "name": function["name"],
+                        "description": function.get("description", ""),
+                        "inputSchema": function.get("parameters", {"type": "object"}),
+                    }
+                    for function in functions
+                ]
+            }
+        if method != "tools/call":
+            return {}
+        if params.get("name") not in names:
+            return {**_tool_result("Unknown tool."), "isError": True}
+        calls += 1
+        if calls > _MAX_TOOL_CALLS:
+            raise LLMError("Claude reached the tool limit for this turn.")
+        call = ToolCall(
+            id=str(rpc.get("id")),
+            name=params["name"],
+            arguments=_object(params.get("arguments")),
+        )
+        try:
+            return _tool_result(await call_tool(call))
+        except Exception:
+            return {**_tool_result("vox2ai tool failed."), "isError": True}
+
+    await send(
+        {
+            "type": "control_request",
+            "request_id": "initialize",
+            "request": {"subtype": "initialize", "hooks": None},
+        }
+    )
+    await send(
+        {
+            "type": "user",
+            "message": {"role": "user", "content": _claude_content(messages)},
+            "parent_tool_use_id": None,
+            "session_id": "default",
+        }
+    )
+    chunks: list[str] = []
+    new_paragraph = False
+    async for line in process.stdout:
+        if not line.strip():
+            continue
+        event = _object(json.loads(line))
+        kind = event.get("type")
+        if kind == "control_request":
+            request = _object(event.get("request"))
+            reply: dict[str, Any] = {"request_id": event.get("request_id")}
+            if request.get("subtype") == "mcp_message":
+                rpc = _object(request.get("message"))
+                result = {"jsonrpc": "2.0", "id": rpc.get("id"), "result": await answer(rpc)}
+                reply.update(subtype="success", response={"mcp_response": result})
+                new_paragraph = bool(chunks)
+            else:
+                reply.update(subtype="error", error="Not supported by vox2ai.")
+            await send({"type": "control_response", "response": reply})
+        elif kind == "stream_event":
+            update = _object(event.get("event"))
+            block = _object(update.get("content_block"))
+            if block.get("type") == "tool_use" and not str(block.get("name")).startswith(
+                _MCP_PREFIX
+            ):
+                raise LLMError("Claude attempted a tool vox2ai does not provide.")
+            part = _object(update.get("delta"))
+            if part.get("type") == "text_delta" and part.get("text"):
+                delta = ("\n\n" if new_paragraph else "") + str(part["text"])
+                new_paragraph = False
+                chunks.append(delta)
+                on_delta(delta)
+        elif kind == "result":
+            if event.get("is_error") or event.get("subtype") != "success":
+                raise LLMError(
+                    "Claude did not complete the reply. Check your sign-in and usage limits "
+                    "in Claude Code."
+                )
+            return "".join(chunks) or str(event.get("result") or "")
+    raise LLMError("Claude CLI closed before replying.")
+
+
+async def run_claude(
+    config: LLMConfig,
+    messages: list[dict[str, Any]],
+    tools: list[dict[str, Any]],
+    call_tool: Callable[[ToolCall], Awaitable[str]],
+    on_delta: Callable[[str], None],
+) -> str:
+    """Run one agent turn through Claude Code with only vox2ai's tools available."""
+    executable = shutil.which("claude")
+    if not executable:
+        raise LLMError(f"Install the `claude` CLI. {_LOGIN_HINT['claude']}")
+    if config.model and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:\[\]-]*", config.model):
+        raise LLMError("Invalid Claude model ID.")
+    system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
+    names = [_MCP_PREFIX + tool["function"]["name"] for tool in tools]
+    args = [
+        "--print",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--include-partial-messages",
+        "--safe-mode",
+        "--setting-sources",
+        "",
+        "--strict-mcp-config",
+        "--mcp-config",
+        json.dumps({"mcpServers": {"vox2ai": {"type": "sdk", "name": "vox2ai"}}}),
+        "--tools",
+        "",
+        "--allowedTools",
+        ",".join(names),
+        "--disable-slash-commands",
+        "--no-session-persistence",
+        "--settings",
+        '{"disableAllHooks":true}',
+        "--system-prompt",
+        system,
+        "--model",
+        config.model or "sonnet",
+    ]
+    process = None
+    with tempfile.TemporaryDirectory(prefix="vox2ai-subscription-") as cwd:
+        env = _environment("claude", cwd)
+        try:
+            async with asyncio.timeout(config.timeout_seconds) as deadline:
+
+                async def timed_tool(call: ToolCall) -> str:
+                    # Human review and portal consent have their own time budgets.
+                    deadline.reschedule(None)
+                    try:
+                        return await call_tool(call)
+                    finally:
+                        deadline.reschedule(
+                            asyncio.get_running_loop().time() + config.timeout_seconds
+                        )
+
+                ready, message = await asyncio.to_thread(_probe, "claude", executable, cwd, env)
+                if not ready:
+                    raise LLMError(message)
+                process = await asyncio.create_subprocess_exec(
+                    executable,
+                    *args,
+                    cwd=cwd,
+                    env=env,
+                    start_new_session=True,
+                    stdin=asyncio.subprocess.PIPE,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.DEVNULL,
+                    limit=2**25,
+                )
+                turn = [m for m in messages if m["role"] != "system"]
+                return await _claude_turn(process, turn, tools, timed_tool, on_delta)
+        except TimeoutError:
+            raise LLMError("Claude request timed out.") from None
+        except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+            raise LLMError("Claude CLI failed to exchange messages.") from None
         finally:
             if process is not None and process.returncode is None:
                 with suppress(ProcessLookupError):

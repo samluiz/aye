@@ -14,7 +14,7 @@ import sounddevice as sd
 import soundfile as sf
 
 from vox2ai.audio_input import start_input_stream
-from vox2ai.errors import AudioError
+from vox2ai.errors import AudioError, NoSpeechError
 
 
 @dataclass(frozen=True)
@@ -112,6 +112,19 @@ class StreamingRecorder:
                 peak_val = float(np.max(np.abs(recent)))
                 self._on_audio_level(AudioLevel(rms=rms_val, peak=peak_val))
 
+    def recent(self, seconds: float) -> np.ndarray:
+        """Return the latest mono samples without stopping the recording."""
+        wanted = int(seconds * self._sample_rate)
+        frames: list[np.ndarray] = []
+        for frame in reversed(self._frames.copy()):
+            frames.append(frame)
+            wanted -= len(frame)
+            if wanted <= 0:
+                break
+        if not frames:
+            return np.zeros(0, dtype=np.float32)
+        return np.concatenate(frames[::-1])[:, 0][-int(seconds * self._sample_rate) :]
+
     def stop(self) -> RecordedAudio:
         with self._lock:
             if self._stream is None:
@@ -123,16 +136,16 @@ class StreamingRecorder:
             self._frames = []
 
         if not frames:
-            raise AudioError("No audio was captured during the recording.")
+            raise NoSpeechError("No audio was captured. Try again.")
 
         audio = np.concatenate(frames, axis=0)
         rms = compute_rms(audio)
         duration = audio.shape[0] / self._sample_rate
 
         if duration < self._min_duration:
-            raise AudioError(f"Recording too short ({duration:.2f}s < {self._min_duration}s).")
+            raise NoSpeechError("That was too short. Try again.")
         if rms < self._min_rms:
-            raise AudioError(
+            raise NoSpeechError(
                 f"Audio too quiet (RMS {rms:.5f}). Speak louder or choose another mic in Settings."
             )
 

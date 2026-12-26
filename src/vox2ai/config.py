@@ -21,7 +21,16 @@ from vox2ai.errors import ConfigError
 _APP_NAME = "vox2ai"
 
 ProviderId = Literal[
-    "openai", "openrouter", "ollama", "lmstudio", "custom", "codex", "claude", "opencode", "gemini"
+    "openai",
+    "google",
+    "openrouter",
+    "ollama",
+    "lmstudio",
+    "custom",
+    "codex",
+    "claude",
+    "opencode",
+    "gemini",
 ]
 ApprovalPolicy = Literal["ask", "safe_only"]
 
@@ -177,6 +186,8 @@ def _infer_provider(raw_provider: str, base_url: str) -> ProviderId:
     url = base_url.strip().lower()
     if "openrouter.ai" in url:
         return "openrouter"
+    if "generativelanguage.googleapis.com" in url:
+        return "google"
     if "11434" in url or "ollama" in url:
         return "ollama"
     if "1234" in url:
@@ -186,6 +197,7 @@ def _infer_provider(raw_provider: str, base_url: str) -> ProviderId:
     p = raw_provider.strip().lower()
     if p in (
         "openai",
+        "google",
         "openrouter",
         "ollama",
         "lmstudio",

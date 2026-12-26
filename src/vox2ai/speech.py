@@ -104,6 +104,16 @@ async def _run(*args: str, text: str | None = None) -> None:
             await _settle(asyncio.create_task(_terminate(process)))
 
 
+def _speakable(text: str) -> str:
+    """Drop Markdown that a synthesizer would read out symbol by symbol."""
+    text = re.sub(r"```.*?(```|\Z)", " ", text, flags=re.DOTALL)
+    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"https?://\S+", " ", text)
+    text = re.sub(r"^\s*(#{1,6}|>|[-*+])\s+", "", text, flags=re.MULTILINE)
+    text = re.sub(r"[*`|#~]+|(?<!\w)_+|_+(?!\w)", "", text)
+    return text.strip()
+
+
 async def speak(text: str, language: str) -> None:
     """Speak locally; cancel and await the task to stop output before recording.
 
@@ -111,7 +121,8 @@ async def speak(text: str, language: str) -> None:
     microphone closed until this coroutine completes. Raises AudioError when
     no usable backend is present or playback fails.
     """
-    if not text.strip():
+    text = _speakable(text)
+    if not text:
         return
     natural = _piper()
     if natural is not None:
@@ -284,7 +295,8 @@ async def speak_interruptible(
     still propagates and waits for cleanup. If automatic detection is unavailable, use
     ordinary cancellable playback and return false.
     """
-    if not text.strip():
+    text = _speakable(text)
+    if not text:
         return False
     try:
         with tempfile.TemporaryDirectory(prefix="vox2ai-speech-") as directory:

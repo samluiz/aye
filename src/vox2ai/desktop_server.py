@@ -26,7 +26,7 @@ from vox2ai.audio_test import AudioInputTestSession
 from vox2ai.commands import classify_command_risk, is_blocked, run_command
 from vox2ai.config import AppConfig, LLMConfig, load_config, save_config
 from vox2ai.conversation import ConversationMemory
-from vox2ai.desktop_control import DesktopControl
+from vox2ai.desktop_control import DESKTOP_TOOL_NAMES, DesktopControl
 from vox2ai.desktop_protocol import (
     AnswerDeltaEvent,
     AnswerDoneEvent,
@@ -43,6 +43,8 @@ from vox2ai.desktop_protocol import (
     ErrorEvent,
     GetSettingsCommand,
     InterruptCommand,
+    ListModelsCommand,
+    ModelsEvent,
     ProviderTestResultEvent,
     RunCommandDirectCommand,
     ScreenReadyEvent,
@@ -65,9 +67,18 @@ from vox2ai.desktop_protocol import (
     parse_client_command,
     serialize_event,
 )
-from vox2ai.errors import Vox2AIError
+from vox2ai.errors import LLMError, NoSpeechError, Vox2AIError
 from vox2ai.llm import LLMClient
-from vox2ai.providers import SUBSCRIPTIONS, live_key, secret_id, test_provider_connection
+from vox2ai.models import list_models
+from vox2ai.providers import (
+    SUBSCRIPTIONS,
+    TEXT_ONLY,
+    get_template,
+    live_key,
+    probe_ollama_model,
+    secret_id,
+    test_provider_connection,
+)
 from vox2ai.recorder import AudioLevel, StreamingRecorder
 from vox2ai.screen_context import (
     CapturedScreen,
@@ -78,9 +89,12 @@ from vox2ai.screen_context import (
 )
 from vox2ai.secrets import get_secret_store
 from vox2ai.settings import needs_setup, sanitize_config
-from vox2ai.stt import transcribe_audio
+from vox2ai.stt import last_speech_age, load_model, transcribe_audio
 
 log = logging.getLogger("vox2ai")
+
+_SPEECH_CHECK_SECONDS = 0.2
+_NO_SPEECH_SECONDS = 60
 
 
 class ServerState(StrEnum):
@@ -110,19 +124,24 @@ class DesktopController:
         self._live = False
         self._voice = False
         self._language = config.voice.language
+        self._spoken_language: str | None = None
         self._desktop = False
         self._generation = 0
         self._active_task: asyncio.Task[None] | None = None
         self._active_agent: AgentLoop | None = None
         self._approval_future: asyncio.Future[bool] | None = None
+        self._approval_is_desktop = False
+        self._desktop_allowed: int | None = None
 
         self._recorder: StreamingRecorder | None = None
-        self._recording_started_at = 0.0
         self._last_speech_at = 0.0
         self._speech_detected = False
-        self._auto_stop_pending = False
+        self._speaking = False
+        self._watch_task: asyncio.Task[None] | None = None
+        self._preload_task: asyncio.Task[Any] | None = None
 
         self._audio_test: AudioInputTestSession | None = None
+        self._models_task: asyncio.Task[None] | None = None
         self._screens: dict[str, CapturedScreen] = {}
 
     @property
@@ -142,6 +161,8 @@ class DesktopController:
         self._loop = loop
 
     def _send(self, event: BackendEvent) -> None:
+        if isinstance(event, ErrorEvent):
+            log.warning("Shown to user: %s", event.message)
         if self._broadcast is not None:
             self._broadcast(event)
 
@@ -212,11 +233,20 @@ class DesktopController:
             if not cmd.enabled and self._desktop:
                 await self._handle_cancel()
             elif self._state == ServerState.IDLE and cmd.enabled:
-                if (
-                    not self._config.llm.supports_vision
-                    or self._config.llm.provider in SUBSCRIPTIONS
-                ):
-                    self._send(ErrorEvent(message="Desktop control requires a vision model."))
+                if self._config.llm.provider in TEXT_ONLY:
+                    name = get_template(self._config.llm.provider).display_name
+                    self._send(
+                        ErrorEvent(
+                            message=f"{name} works for text chat only. "
+                            "Choose another provider in Settings for desktop control."
+                        )
+                    )
+                elif not self._config.llm.supports_vision:
+                    self._send(
+                        ErrorEvent(
+                            message="Desktop control needs supports_vision = true in config.toml."
+                        )
+                    )
                 else:
                     self._desktop = True
             self._send(self.session())
@@ -234,7 +264,7 @@ class DesktopController:
             self._clear_screens()
             self._send(ConversationClearedEvent())
         elif isinstance(cmd, ApproveToolCommand):
-            self._resolve_approval(True)
+            self._resolve_approval(True, for_task=cmd.for_task)
         elif isinstance(cmd, DenyToolCommand):
             self._resolve_approval(False)
         elif isinstance(cmd, RunCommandDirectCommand):
@@ -247,6 +277,11 @@ class DesktopController:
             self._handle_update_settings(cmd.patch)
         elif isinstance(cmd, TestProviderCommand):
             await self._handle_test_provider(cmd.llm)
+        elif isinstance(cmd, ListModelsCommand):
+            # Listing can take seconds. A newer selection replaces the pending request.
+            if self._models_task is not None:
+                self._models_task.cancel()
+            self._models_task = asyncio.create_task(self._handle_list_models(cmd.llm))
         elif isinstance(cmd, StartAudioTestCommand):
             self._handle_start_audio_test(cmd.device)
         elif isinstance(cmd, StopAudioTestCommand):
@@ -312,10 +347,9 @@ class DesktopController:
         self._stop_audio_test()
         self._generation += 1
         generation = self._generation
-        self._recording_started_at = time.monotonic()
-        self._last_speech_at = self._recording_started_at
+        self._last_speech_at = time.monotonic()
         self._speech_detected = bool(prefix)
-        self._auto_stop_pending = False
+        self._speaking = False
 
         recorder = StreamingRecorder(
             prefix=prefix,
@@ -334,33 +368,49 @@ class DesktopController:
 
         self._recorder = recorder
         self._set_state(ServerState.LISTENING, "Listening...")
+        self._watch_task = asyncio.create_task(self._watch_speech(recorder, generation))
+        # Load the model while the user talks, not after.
+        self._preload_task = asyncio.create_task(self._preload_model())
+
+    async def _preload_model(self) -> None:
+        with contextlib.suppress(Exception):  # Transcription reports the real error.
+            await asyncio.to_thread(load_model, self._config.voice.whisper_model)
 
     def _on_audio_level(self, level: AudioLevel, generation: int) -> None:
         if generation != self._generation or self._state != ServerState.LISTENING:
             return
-        now = time.monotonic()
-        speaking = level.rms >= self._config.voice.voice_activity_threshold
-        if speaking:
-            self._speech_detected = True
-            self._last_speech_at = now
+        self._send_threadsafe(
+            AudioLevelEvent(rms=level.rms, peak=level.peak, speaking=self._speaking)
+        )
 
-        self._send_threadsafe(AudioLevelEvent(rms=level.rms, peak=level.peak, speaking=speaking))
-
-        if (not self._voice and not self._config.voice.auto_finish) or self._auto_stop_pending:
-            return
-
-        elapsed_ms = (now - self._recording_started_at) * 1000
-        silence_ms = (now - self._last_speech_at) * 1000
-        if (
-            self._speech_detected
-            and elapsed_ms >= 700
-            and silence_ms >= self._config.voice.silence_timeout_ms
-        ) or elapsed_ms >= 60000:
-            self._auto_stop_pending = True
-            if self._loop is not None:
-                self._loop.call_soon_threadsafe(
-                    lambda: asyncio.create_task(self._finish_recording(generation))
-                )
+    async def _watch_speech(self, recorder: StreamingRecorder, generation: int) -> None:
+        """Send after the user stops talking, judged by speech rather than loudness."""
+        voice = self._config.voice
+        while generation == self._generation and self._recorder is recorder:
+            await asyncio.sleep(_SPEECH_CHECK_SECONDS)
+            try:
+                samples = recorder.recent(1.0)
+                age = await asyncio.to_thread(last_speech_age, samples, voice.sample_rate)
+            except Exception:
+                log.exception("Speech detection stopped. Recording must be sent manually.")
+                return
+            if generation != self._generation or self._recorder is not recorder:
+                return
+            now = time.monotonic()
+            self._speaking = age is not None and age < 0.3
+            if age is not None:
+                self._speech_detected = True
+                self._last_speech_at = max(self._last_speech_at, now - age)
+            # Read live, so changing the setting takes effect immediately.
+            if not self._config.voice.auto_finish:
+                continue
+            silence = now - self._last_speech_at
+            if self._speech_detected and silence * 1000 >= self._config.voice.silence_timeout_ms:
+                await self._finish_recording(generation)
+                return
+            if not self._speech_detected and silence >= _NO_SPEECH_SECONDS:
+                await self._handle_cancel()
+                return
 
     async def _handle_stop_recording(self) -> None:
         if self._state != ServerState.LISTENING:
@@ -374,15 +424,9 @@ class DesktopController:
         self._recorder = None
         self._set_state(ServerState.TRANSCRIBING, "Transcribing...")
 
+        recorded = None
         try:
             recorded = await asyncio.to_thread(recorder.stop)
-        except Exception as exc:
-            if generation == self._generation:
-                self._send(ErrorEvent(message=str(exc)))
-                self._set_state(ServerState.IDLE)
-            return
-
-        try:
             if generation != self._generation:
                 return
             result = await asyncio.to_thread(
@@ -390,15 +434,21 @@ class DesktopController:
                 recorded.path,
                 self._config.voice.whisper_model,
                 self._config.voice.language,
+                self._spoken_language,
             )
         except Exception as exc:
             if generation == self._generation:
+                if self._voice and isinstance(exc, NoSpeechError):
+                    # A cough or noise should not end a handsfree conversation.
+                    await self._handle_start_recording(resume=True)
+                    return
                 self._send(ErrorEvent(message=str(exc)))
                 self._set_state(ServerState.IDLE)
             return
         finally:
-            with contextlib.suppress(OSError):
-                recorded.path.unlink()
+            if recorded is not None:
+                with contextlib.suppress(OSError):
+                    recorded.path.unlink()
 
         if generation != self._generation:
             return
@@ -408,6 +458,7 @@ class DesktopController:
             if self._config.voice.language == "auto"
             else self._config.voice.language
         )
+        self._spoken_language = result.language
         text = result.raw_text.strip()
         self._send(TranscriptEvent(text=text))
         await self._start_prompt_task(text, screen_context_id=None)
@@ -513,6 +564,7 @@ class DesktopController:
         agent = AgentLoop(
             desktop=desktop,
             screen_context=screen_context,
+            spoken=self._voice,
             on_delta=lambda delta: self._delta(delta, generation),
             llm_client=self._llm,
             tool_registry=self._tools,
@@ -541,7 +593,7 @@ class DesktopController:
         history: list[dict[str, str]],
         generation: int,
     ) -> str:
-        if self._config.llm.supports_vision and self._config.llm.provider not in SUBSCRIPTIONS:
+        if self._config.llm.supports_vision and self._config.llm.provider not in TEXT_ONLY:
             raw = await asyncio.to_thread(screen.image_path.read_bytes)
             image = f"data:{screen.mime_type};base64," + base64.b64encode(raw).decode()
             return await self._run_agent(question, history, generation, image)
@@ -562,10 +614,14 @@ class DesktopController:
     ) -> bool:
         if generation != self._generation:
             return False
+        desktop = req.tool in DESKTOP_TOOL_NAMES
+        if desktop and self._desktop_allowed == generation:
+            return True
 
         loop = asyncio.get_running_loop()
         future: asyncio.Future[bool] = loop.create_future()
         self._approval_future = future
+        self._approval_is_desktop = desktop
 
         self._set_state(ServerState.APPROVAL_REQUIRED, "Approval required")
         self._send(
@@ -576,6 +632,7 @@ class DesktopController:
                 risk=req.risk,
                 detail=req.detail,
                 blocked=False,
+                task_scope=desktop,
             )
         )
         try:
@@ -588,8 +645,11 @@ class DesktopController:
             self._set_state(ServerState.THINKING, "Running..." if approved else "Thinking...")
         return approved
 
-    def _resolve_approval(self, approved: bool) -> None:
+    def _resolve_approval(self, approved: bool, *, for_task: bool = False) -> None:
         if self._approval_future is not None and not self._approval_future.done():
+            if approved and for_task and self._approval_is_desktop:
+                # Bound to this request's generation, so it ends with the request.
+                self._desktop_allowed = self._generation
             self._approval_future.set_result(approved)
 
     async def _handle_run_command_direct(self, command: str) -> None:
@@ -734,14 +794,19 @@ class DesktopController:
     def _handle_update_settings(self, patch: dict[str, Any]) -> None:
         try:
             updated = apply_settings_patch(self._config, patch)
+            if updated.llm.provider == "ollama" and not updated.llm.model:
+                updated.llm.model = probe_ollama_model() or ""
             save_config(updated)
         except Exception as exc:
             self._send(ErrorEvent(message=f"Invalid settings: {exc}"))
             return
 
-        if updated.llm.api_key and updated.llm.api_key != self._config.llm.api_key:
-            with contextlib.suppress(Exception):
-                get_secret_store().save(secret_id(updated.llm), updated.llm.api_key)
+        # Keep the previous endpoint's key too, so switching back does not lose it.
+        if updated.llm.api_key != self._config.llm.api_key:
+            for llm in (self._config.llm, updated.llm):
+                if llm.api_key:
+                    with contextlib.suppress(Exception):
+                        get_secret_store().save(secret_id(llm), llm.api_key)
         self._config = updated
         self._rebuild_clients()
         self._send(self._settings_event())
@@ -754,6 +819,17 @@ class DesktopController:
             return
         ok, message = await asyncio.to_thread(test_provider_connection, test_cfg)
         self._send(ProviderTestResultEvent(ok=ok, message=message))
+
+    async def _handle_list_models(self, llm_override: dict[str, Any]) -> None:
+        provider = str(llm_override.get("provider") or self._config.llm.provider)
+        try:
+            config = apply_settings_patch(self._config, {"llm": llm_override}).llm
+            event = ModelsEvent(provider=provider, models=await list_models(config))
+        except LLMError as exc:
+            event = ModelsEvent(provider=provider, message=str(exc))
+        except ValueError:
+            event = ModelsEvent(provider=provider, message="Invalid provider settings.")
+        self._send(event)
 
     def _handle_start_audio_test(self, device: str | None) -> None:
         self._stop_audio_test()

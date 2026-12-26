@@ -9,16 +9,19 @@ import {ExtensionPreferences, gettext as _} from 'resource:///org/gnome/Shell/Ex
 
 const VOICE_MODES = ['local', 'gemini_live', 'openai_realtime'];
 const PROVIDERS = [
-    {id: 'gemini', label: 'Gemini (Antigravity)', defaultModel: ''},
-    {id: 'claude', label: 'Claude Code', defaultModel: ''},
-    {id: 'opencode', label: 'OpenCode Go', defaultModel: ''},
-    {id: 'codex', label: 'ChatGPT (Codex CLI)', defaultModel: ''},
-    {id: 'openai', label: 'OpenAI', defaultModel: 'gpt-4.1-mini'},
-    {id: 'openrouter', label: 'OpenRouter', defaultModel: 'openai/gpt-4.1-mini'},
-    {id: 'ollama', label: 'Ollama (Local)', defaultModel: 'llama3.2'},
-    {id: 'lmstudio', label: 'LM Studio (Local)', defaultModel: 'local-model'},
-    {id: 'custom', label: 'Custom OpenAI-Compatible', defaultModel: 'gpt-4.1-mini'},
+    {id: 'gemini', label: 'Gemini (Antigravity)', hint: 'Text chat only. Sign in from a terminal with “agy login”.'},
+    {id: 'claude', label: 'Claude Code', hint: 'Sign in from a terminal with “claude auth login”.'},
+    {id: 'opencode', label: 'OpenCode Go', hint: 'Text chat only. Connect it in OpenCode with “/connect”.'},
+    {id: 'codex', label: 'ChatGPT (Codex)', hint: 'Sign in from a terminal with “codex login”.'},
+    {id: 'openai', label: 'OpenAI', needsKey: true},
+    {id: 'google', label: 'Gemini API', needsKey: true, hint: 'Uses a Google AI Studio API key.'},
+    {id: 'openrouter', label: 'OpenRouter', needsKey: true},
+    {id: 'ollama', label: 'Ollama (Local)', hint: 'Runs on this computer.'},
+    {id: 'lmstudio', label: 'LM Studio (Local)', hint: 'Runs on this computer.'},
+    {id: 'custom', label: 'Custom OpenAI-Compatible', needsKey: true},
 ];
+const AUTOMATIC = {id: '', label: 'Automatic'};
+const OTHER = {id: null, label: 'Other…'};
 
 const WHISPER_MODELS = ['tiny', 'base', 'small', 'medium'];
 const LANGUAGES = [
@@ -74,10 +77,7 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
         };
 
         // ── 1. AI Provider ────────────────────────────────────
-        const aiGroup = new Adw.PreferencesGroup({
-            title: _('AI Provider'),
-            description: _('Sign in using codex login, agy login, claude auth login or OpenCode /connect. Gemini, Claude and OpenCode Go support text chat only. Leave Model blank for automatic selection.'),
-        });
+        const aiGroup = new Adw.PreferencesGroup({title: _('AI Provider')});
         page.add(aiGroup);
 
         const providerRow = new Adw.ComboRow({
@@ -86,71 +86,137 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
         });
         aiGroup.add(providerRow);
 
-        const modelRow = new Adw.EntryRow({title: _('Model')});
-        aiGroup.add(modelRow);
+        const baseUrlRow = new Adw.EntryRow({title: _('Base URL')});
+        aiGroup.add(baseUrlRow);
 
         const apiKeyRow = new Adw.PasswordEntryRow({title: _('API Key')});
         aiGroup.add(apiKeyRow);
 
-        const baseUrlRow = new Adw.EntryRow({title: _('Base URL (optional)')});
-        modelRow.visible = false;
-        apiKeyRow.visible = false;
-        baseUrlRow.visible = false;
-        aiGroup.add(baseUrlRow);
+        const modelRow = new Adw.ComboRow({
+            title: _('Model'),
+            enable_search: true,
+            search_match_mode: Gtk.StringFilterMatchMode.SUBSTRING,
+            expression: Gtk.PropertyExpression.new(Gtk.StringObject.$gtype, null, 'string'),
+        });
+        aiGroup.add(modelRow);
+
+        const otherModelRow = new Adw.EntryRow({title: _('Model name')});
+        aiGroup.add(otherModelRow);
 
         const aiStatusRow = new Adw.ActionRow({
             title: _('Connection'),
             subtitle: _('Connecting to local backend…'),
         });
         const testBtn = new Gtk.Button({label: _('Test'), valign: Gtk.Align.CENTER});
-        const saveAiBtn = new Gtk.Button({label: _('Save'), valign: Gtk.Align.CENTER});
+        const saveAiBtn = new Gtk.Button({label: _('Save'), valign: Gtk.Align.CENTER, sensitive: false});
         saveAiBtn.add_css_class('suggested-action');
         aiStatusRow.add_suffix(testBtn);
         aiStatusRow.add_suffix(saveAiBtn);
         aiGroup.add(aiStatusRow);
 
+        let connected = false;
+        let aiDirty = false;
+        let savedLlm = {};
+        let models = [AUTOMATIC];
+
         const selectedProvider = () => PROVIDERS[providerRow.selected] || PROVIDERS[0];
+        const selectedModel = () => {
+            const model = models[modelRow.selected] || AUTOMATIC;
+            return model === OTHER ? otherModelRow.get_text().trim() : model.id;
+        };
+
+        const setDirty = (dirty) => {
+            aiDirty = dirty;
+            saveAiBtn.sensitive = connected && dirty;
+            if (dirty)
+                aiStatusRow.set_subtitle(_('Not saved yet'));
+        };
+
+        const showModels = (available, current) => {
+            const known = !current || available.some(m => m.id === current);
+            models = [
+                AUTOMATIC,
+                ...known ? [] : [{id: current, label: current}],
+                ...available,
+                OTHER,
+            ];
+            const wasSyncing = syncing;
+            syncing = true;
+            modelRow.set_model(Gtk.StringList.new(models.map(m => m.label)));
+            modelRow.set_selected(Math.max(0, models.findIndex(m => m.id === current)));
+            otherModelRow.visible = false;
+            syncing = wasSyncing;
+        };
+
+        const syncProviderRows = () => {
+            const p = selectedProvider();
+            providerRow.set_subtitle(p.hint || '');
+            baseUrlRow.visible = p.id === 'custom';
+            apiKeyRow.visible = !!p.needsKey;
+        };
+
+        const llmPayload = () => {
+            const p = selectedProvider();
+            const key = p.needsKey ? apiKeyRow.get_text().trim() : '';
+            return {
+                provider: p.id,
+                model: selectedModel(),
+                base_url: p.id === 'custom' ? baseUrlRow.get_text().trim() : '',
+                ...key ? {api_key: key} : {},
+            };
+        };
+
+        const loadModels = () => {
+            if (send({type: 'list_models', llm: llmPayload()}))
+                modelRow.set_subtitle(_('Loading models…'));
+        };
 
         providerRow.connect('notify::selected', () => {
+            syncProviderRows();
+            if (syncing)
+                return;
+            apiKeyRow.set_text('');
             const p = selectedProvider();
-            baseUrlRow.visible = p.id === 'custom';
-            apiKeyRow.visible = !['codex', 'gemini', 'claude', 'opencode', 'ollama', 'lmstudio'].includes(p.id);
-            modelRow.visible = p.id !== 'codex';
-            if (!syncing)
-                modelRow.set_text(p.defaultModel);
-            if (!syncing)
-                apiKeyRow.set_text('');
+            showModels([], p.id === savedLlm.provider ? savedLlm.model : '');
+            setDirty(true);
+            loadModels();
         });
 
-        testBtn.connect('clicked', () => {
-            const p = selectedProvider();
-            aiStatusRow.set_subtitle(_('Testing connection…'));
-            send({
-                type: 'test_provider',
-                llm: {
-                    provider: p.id,
-                    model: p.id === 'codex' ? '' : modelRow.get_text().trim(),
-                    base_url: p.id === 'custom' ? baseUrlRow.get_text().trim() : '',
-                    api_key: apiKeyRow.visible ? apiKeyRow.get_text().trim() : '',
-                },
+        modelRow.connect('notify::selected', () => {
+            if (syncing)
+                return;
+            otherModelRow.visible = models[modelRow.selected] === OTHER;
+            if (otherModelRow.visible)
+                otherModelRow.grab_focus();
+            setDirty(true);
+        });
+
+        for (const row of [otherModelRow, baseUrlRow, apiKeyRow]) {
+            row.connect('changed', () => {
+                if (!syncing)
+                    setDirty(true);
             });
+        }
+        // Enter loads the list, so a half-typed key or address is never sent.
+        for (const row of [baseUrlRow, apiKeyRow])
+            row.connect('entry-activated', loadModels);
+
+        testBtn.connect('clicked', () => {
+            aiStatusRow.set_subtitle(_('Testing connection…'));
+            send({type: 'test_provider', llm: llmPayload()});
         });
 
         saveAiBtn.connect('clicked', () => {
-            const p = selectedProvider();
-            const llm = {
-                provider: p.id,
-                model: p.id === 'codex' ? '' : modelRow.get_text().trim() || p.defaultModel,
-                base_url: p.id === 'custom' ? baseUrlRow.get_text().trim() : '',
-            };
-            const key = apiKeyRow.get_text().trim();
-            if (key && apiKeyRow.visible)
-                llm.api_key = key;
-            if (send({type: 'update_settings', patch: {llm}})) {
+            if (send({type: 'update_settings', patch: {llm: llmPayload()}})) {
+                syncing = true;
                 apiKeyRow.set_text('');
-                aiStatusRow.set_subtitle(_('Saved.'));
+                syncing = false;
+                setDirty(false);
+                aiStatusRow.set_subtitle(_('Saving…'));
             }
         });
+        syncProviderRows();
+        showModels([], '');
 
         // ── 2. Voice & Microphone ─────────────────────────────
         const voiceGroup = new Adw.PreferencesGroup({title: _('Voice')});
@@ -296,20 +362,25 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
                 return;
             syncing = true;
             try {
-                const pIdx = PROVIDERS.findIndex(p => p.id === cfg.llm?.provider);
-                providerRow.set_selected(pIdx >= 0 ? pIdx : 0);
-                modelRow.set_text(cfg.llm?.model || '');
-                baseUrlRow.set_text(cfg.llm?.base_url || '');
-                baseUrlRow.visible = cfg.llm?.provider === 'custom';
-                apiKeyRow.visible = !['codex', 'gemini', 'claude', 'opencode', 'ollama', 'lmstudio'].includes(cfg.llm?.provider);
-                modelRow.visible = cfg.llm?.provider !== 'codex';
-                aiStatusRow.set_subtitle(
-                    cfg.needs_setup
-                        ? _('Finish provider setup; for ChatGPT, run “codex login”')
-                        : cfg.llm?.api_key_configured
-                            ? `Configured (${cfg.llm.api_key_preview || 'key set'})`
-                            : `Ready (${cfg.llm?.provider})`,
-                );
+                // Voice and safety rows save on their own. Keep unsaved provider edits.
+                if (!aiDirty) {
+                    const changed = JSON.stringify(savedLlm) !== JSON.stringify(cfg.llm);
+                    savedLlm = cfg.llm || {};
+                    const pIdx = PROVIDERS.findIndex(p => p.id === savedLlm.provider);
+                    providerRow.set_selected(pIdx >= 0 ? pIdx : 0);
+                    baseUrlRow.set_text(savedLlm.base_url || '');
+                    syncProviderRows();
+                    if (changed) {
+                        showModels([], savedLlm.model || '');
+                        loadModels();
+                    }
+                    const label = selectedProvider().label;
+                    aiStatusRow.set_subtitle(
+                        cfg.needs_setup
+                            ? _('Setup not finished')
+                            : savedLlm.api_key_configured ? `Using ${label} · API key saved` : `Using ${label}`,
+                    );
+                }
 
                 devices = [{id: '', label: 'Automatic (Default)'}];
                 for (const d of event.audio_devices || [])
@@ -339,9 +410,9 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
             connection = new Connection("127.0.0.1", settings.get_int("backend-port") || 8765);
             connection.onEvent((type, event) => {
                 if (type === "state") {
-                    const connected = event === "connected";
+                    connected = event === "connected";
                     testBtn.sensitive = connected;
-                    saveAiBtn.sensitive = connected;
+                    saveAiBtn.sensitive = connected && aiDirty;
                     micTestBtn.sensitive = connected;
                     serviceRow.set_subtitle(connected ? _("Running") : _("Connecting to backend…"));
                     if (connected)
@@ -355,6 +426,11 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
                 }
                 if (event.type === "settings")
                     applySettingsEvent(event);
+                else if (event.type === "models" && event.provider === selectedProvider().id) {
+                    if (models[modelRow.selected] !== OTHER)
+                        showModels(event.models || [], selectedModel());
+                    modelRow.set_subtitle(event.message || '');
+                }
                 else if (event.type === "provider_test_result")
                     aiStatusRow.set_subtitle(event.message || (event.ok ? _("Connected") : _("Failed")));
                 else if (event.type === "audio_test_level" && micTesting)

@@ -53,9 +53,14 @@ cd vox2ai
 **ChatGPT** works through a recent Codex CLI that supports isolated dynamic tools.
 If you already use Codex with ChatGPT, vox2ai can detect your login. Otherwise
 install the [Codex CLI](https://developers.openai.com/codex/cli/) and run
-`codex login`. Choose **ChatGPT** in Quick Setup or Preferences. Leave the model
-blank to use the account default. Codex manages the login. The connection test
+`codex login`. Choose **ChatGPT** in Quick Setup or Preferences. Codex manages the login. The connection test
 checks local sign-in and CLI compatibility only.
+
+**Claude Code** works through its signed-in CLI, including desktop control.
+**Gemini (Antigravity)** and **OpenCode Go** also use their CLIs, for text chat only. Gemini needs Bubblewrap (`bwrap`).
+
+Preferences lists the models your provider offers. Keep **Automatic** for the
+default, or choose **Other…** to enter a name yourself.
 
 An existing configured provider takes precedence. On a fresh install, vox2ai
 checks OpenAI and OpenRouter environment keys, the Codex login, then local
@@ -84,10 +89,12 @@ reply arrives. No separate cloud speech account is required.
 Attach one screenshot with the camera button to ask about it. A vision model
 receives the image. With vision disabled, Tesseract provides text instead.
 
-For interactive control, enable **Desktop** before sending a request. Try
+For interactive control, enable **Desktop control** before sending a request. Try
 “Show me the open app and click its search button.” Review each screen capture,
 click, scroll, typing action or shortcut. Select one monitor when GNOME asks.
-Each input needs a fresh capture and permission. The selected provider receives
+Each input needs a fresh capture. Choose **Allow once** to review every step, or
+**Allow for this task** to cover viewing, clicking and typing until the request ends.
+Text on screen can mislead the model, so watch longer tasks. The selected provider receives
 the captured screen, so hide private information first. **Keyboard input goes
 to the focused window**, which may be on another monitor.
 
@@ -109,7 +116,7 @@ Single source of truth at `~/.config/vox2ai/config.toml` (also editable via GNOM
 
 ```toml
 [llm]
-provider = "openai"       # codex | openai | openrouter | ollama | lmstudio | custom
+provider = "openai"       # gemini | claude | opencode | codex | openai | google | openrouter | ollama | lmstudio | custom
 model = "gpt-4.1-mini"
 base_url = ""             # optional override for custom endpoints
 api_key = ""              # or use OPENAI_API_KEY / OPENROUTER_API_KEY

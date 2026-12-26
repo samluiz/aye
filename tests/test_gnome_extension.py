@@ -192,8 +192,8 @@ def test_preferences_share_authenticated_connection_and_codex_setup() -> None:
     widget = (EXT_DIR / "lib/ui/assistantWidget.js").read_text()
     assert "import {Connection} from './lib/connection.js'" in preferences
     assert "websocket_connect_async" not in preferences
-    assert "{id: 'codex', label: 'ChatGPT (Codex CLI)', defaultModel: ''}" in preferences
-    assert "modelRow.visible = cfg.llm?.provider !== 'codex'" in preferences
+    assert "{id: 'codex', label: 'ChatGPT (Codex)'" in preferences
+    assert "type: 'list_models'" in preferences
     assert "this._selectSetupProvider('codex')" in widget
     assert "this._controller.setDesktop(!this._controller.state.desktop)" in widget
     assert "this._controller.interrupt()" in widget
@@ -269,6 +269,16 @@ for (const tool of ['screen', 'mouse', 'keyboard']) {
     callback();
     assert.deepEqual(actions, ['close', 'approve_tool']);
 }
+controller._onBackendEvent({type: 'tool_approval_required', tool: 'screen', task_scope: true});
+let approval;
+controller._connection.send = payload => {approval = payload; return true;};
+controller.approveTool(true);
+callback();
+assert.deepEqual(approval, {type: 'approve_tool', for_task: true});
+controller._connection.send = payload => {actions.push(payload.type); return true;};
+actions.length = 0;
+controller._onBackendEvent({type: 'tool_started', tool: 'mouse'});
+assert.deepEqual(actions, ['close']); // Later steps never act on the popup itself.
 controller._onBackendEvent({type: 'tool_approval_required', tool: 'mouse'});
 controller.approveTool();
 const staleCallback = callback;

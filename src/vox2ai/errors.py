@@ -24,3 +24,7 @@ class CommandExecutionError(Vox2AIError):
 
 class AgentError(Vox2AIError):
     """Agent loop or tool errors."""
+
+
+class NoSpeechError(AudioError):
+    """The recording holds nothing to transcribe."""

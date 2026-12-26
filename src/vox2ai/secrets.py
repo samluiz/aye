@@ -32,7 +32,11 @@ class KeyringStore:
     def get(self, key: str) -> str | None:
         import keyring
 
-        val = keyring.get_password(_SERVICE_NAME, key)
+        try:
+            val = keyring.get_password(_SERVICE_NAME, key)
+        except keyring.errors.KeyringError:
+            logger.warning("The system keyring is locked or unavailable")
+            return None
         return str(val) if val is not None else None
 
     def delete(self, key: str) -> None:

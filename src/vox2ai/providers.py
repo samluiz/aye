@@ -22,6 +22,8 @@ class ProviderTemplate:
 
 
 SUBSCRIPTIONS = {"claude", "opencode", "gemini"}
+# These CLIs offer no channel for vox2ai's own tools or images.
+TEXT_ONLY = {"opencode", "gemini"}
 
 PROVIDER_TEMPLATES: dict[ProviderId, ProviderTemplate] = {
     "gemini": ProviderTemplate("gemini", "Gemini CLI", "", "", "", False),
@@ -41,6 +43,14 @@ PROVIDER_TEMPLATES: dict[ProviderId, ProviderTemplate] = {
         base_url="https://api.openai.com/v1",
         default_model="gpt-4.1-mini",
         env_var="OPENAI_API_KEY",
+        requires_api_key=True,
+    ),
+    "google": ProviderTemplate(
+        provider_id="google",
+        display_name="Gemini API",
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai",
+        default_model="gemini-flash-latest",
+        env_var="GEMINI_API_KEY",
         requires_api_key=True,
     ),
     "openrouter": ProviderTemplate(

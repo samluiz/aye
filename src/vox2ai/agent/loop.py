@@ -16,13 +16,14 @@ from vox2ai.agent.tool_registry import ToolRegistry
 from vox2ai.agent.tools_base import RiskLevel, Tool
 from vox2ai.commands import CommandRisk, classify_command_risk, is_blocked, requires_approval
 from vox2ai.config import SafetyConfig
-from vox2ai.desktop_control import DESKTOP_TOOLS, DesktopControl
+from vox2ai.desktop_control import DESKTOP_TOOL_NAMES, DESKTOP_TOOLS, DesktopControl
 from vox2ai.llm import LLMClient, ToolCall
-from vox2ai.providers import SUBSCRIPTIONS
+from vox2ai.providers import TEXT_ONLY
 
 log = logging.getLogger(__name__)
 
 DEFAULT_MAX_ITERATIONS = 8
+_POPUP_CLOSE_SECONDS = 0.25
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,7 @@ class AgentLoop:
         *,
         desktop: DesktopControl | None = None,
         screen_context: bool = False,
+        spoken: bool = False,
         on_delta: Callable[[str], None] | None = None,
         max_iterations: int = DEFAULT_MAX_ITERATIONS,
         on_tool_start: Callable[[str, str], None] | None = None,
@@ -55,6 +57,7 @@ class AgentLoop:
         request_approval: ApprovalCallback | None = None,
     ) -> None:
         self._desktop = desktop
+        self._spoken = spoken
         self._screen_context = screen_context or desktop is not None
         self._on_delta = on_delta or (lambda _: None)
         self._llm = llm_client
@@ -80,6 +83,11 @@ class AgentLoop:
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": build_system_prompt(self._safety.working_directory)},
         ]
+        if self._spoken:
+            messages[0]["content"] += (
+                "\nYour reply is read aloud. Answer in one to three short spoken sentences, "
+                "without Markdown, lists, code or URLs, unless the user asks for detail."
+            )
         if history:
             messages.extend(history)
         messages.append(
@@ -94,7 +102,7 @@ class AgentLoop:
             }
         )
 
-        if self._llm.config.provider in SUBSCRIPTIONS:
+        if self._llm.config.provider in TEXT_ONLY:
             answer = await subscriptions.run_subscription(
                 self._llm.config, messages[1:], self._on_delta
             )
@@ -109,6 +117,12 @@ class AgentLoop:
             )
         if self._llm.config.provider == "codex":
             answer = await accounts.run_account(
+                self._llm.config, messages, tools, self._handle_tool_call, self._on_delta
+            )
+            return sanitize_answer(answer) or "Done."
+
+        if self._llm.config.provider == "claude":
+            answer = await subscriptions.run_claude(
                 self._llm.config, messages, tools, self._handle_tool_call, self._on_delta
             )
             return sanitize_answer(answer) or "Done."
@@ -172,7 +186,7 @@ class AgentLoop:
     async def _handle_tool_call(self, tc: ToolCall) -> str:
         if self._cancelled:
             return "Cancelled."
-        if self._desktop and tc.name in {"screen", "keyboard", "mouse"}:
+        if self._desktop and tc.name in DESKTOP_TOOL_NAMES:
             summary = (
                 "Share the selected monitor with your AI provider"
                 if tc.name == "screen"
@@ -183,7 +197,8 @@ class AgentLoop:
                 summary,
                 summary,
                 "high",
-                "Allow this one desktop action? Check the target and current window.",
+                "Check the target and current window. Allowing the task covers viewing, "
+                "clicking and typing until this request ends.",
             )
             if (
                 not self._request_approval
@@ -193,6 +208,10 @@ class AgentLoop:
                 self.cancel()
                 return "Desktop action declined. Stop."
             self._emit_tool_start(tc.name, summary)
+            # The popup closes on tool start. Let it leave before touching the desktop.
+            await asyncio.sleep(_POPUP_CLOSE_SECONDS)
+            if self._cancelled:
+                return "Cancelled."
             output = await self._desktop.execute(tc.name, tc.arguments)
             ok = output.startswith(("data:image/png;base64,", "Desktop step completed"))
             self._emit_tool_finish(tc.name, ok, summary, "" if ok else output)

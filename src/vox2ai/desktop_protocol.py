@@ -34,6 +34,7 @@ class ClearConversationCommand(BaseModel):
 
 class ApproveToolCommand(BaseModel):
     type: Literal["approve_tool"] = "approve_tool"
+    for_task: bool = False
 
 
 class DenyToolCommand(BaseModel):
@@ -61,6 +62,11 @@ class UpdateSettingsCommand(BaseModel):
 class TestProviderCommand(BaseModel):
     type: Literal["test_provider"] = "test_provider"
     llm: dict[str, Any] | None = None
+
+
+class ListModelsCommand(BaseModel):
+    type: Literal["list_models"] = "list_models"
+    llm: dict[str, Any] = Field(default_factory=dict)
 
 
 class StartAudioTestCommand(BaseModel):
@@ -101,6 +107,7 @@ ClientCommand = (
     | GetSettingsCommand
     | UpdateSettingsCommand
     | TestProviderCommand
+    | ListModelsCommand
     | StartAudioTestCommand
     | StopAudioTestCommand
 )
@@ -121,6 +128,7 @@ _COMMAND_MAP: dict[str, type[BaseModel]] = {
     "get_settings": GetSettingsCommand,
     "update_settings": UpdateSettingsCommand,
     "test_provider": TestProviderCommand,
+    "list_models": ListModelsCommand,
     "start_audio_test": StartAudioTestCommand,
     "stop_audio_test": StopAudioTestCommand,
 }
@@ -189,6 +197,7 @@ class ToolApprovalRequiredEvent(BaseModel):
     risk: str = "medium"
     detail: str = ""
     blocked: bool = False
+    task_scope: bool = False
 
 
 class AnswerStartEvent(BaseModel):
@@ -230,6 +239,13 @@ class ProviderTestResultEvent(BaseModel):
     message: str
 
 
+class ModelsEvent(BaseModel):
+    type: Literal["models"] = "models"
+    provider: str
+    models: list[dict[str, str]] = Field(default_factory=list)
+    message: str = ""
+
+
 class AudioTestLevelEvent(BaseModel):
     type: Literal["audio_test_level"] = "audio_test_level"
     rms: float
@@ -263,6 +279,7 @@ BackendEvent = (
     | ConversationClearedEvent
     | SettingsEvent
     | ProviderTestResultEvent
+    | ModelsEvent
     | AudioTestLevelEvent
     | ErrorEvent
 )

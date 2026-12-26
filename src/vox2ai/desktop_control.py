@@ -40,6 +40,7 @@ def _schema(name: str, description: str, properties: dict[str, Any]) -> dict[str
     }
 
 
+DESKTOP_TOOL_NAMES = frozenset({"screen", "mouse", "keyboard"})
 DESKTOP_TOOLS: list[dict[str, Any]] = [
     _schema(
         "screen", "Capture the consent-selected monitor. Required before every input step.", {}
