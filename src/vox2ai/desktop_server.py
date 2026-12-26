@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import logging
+import os
+import secrets
+import tempfile
 import time
 import uuid
 from collections.abc import Callable
@@ -13,13 +17,16 @@ from pathlib import Path
 from typing import Any
 
 import websockets
+from platformdirs import user_runtime_path
 
+from vox2ai import live_voice, speech
 from vox2ai.agent import AgentLoop, ApprovalRequest, build_default_registry
 from vox2ai.audio_input import list_input_devices
 from vox2ai.audio_test import AudioInputTestSession
 from vox2ai.commands import classify_command_risk, is_blocked, run_command
 from vox2ai.config import AppConfig, LLMConfig, load_config, save_config
 from vox2ai.conversation import ConversationMemory
+from vox2ai.desktop_control import DesktopControl
 from vox2ai.desktop_protocol import (
     AnswerDeltaEvent,
     AnswerDoneEvent,
@@ -35,11 +42,15 @@ from vox2ai.desktop_protocol import (
     DenyToolCommand,
     ErrorEvent,
     GetSettingsCommand,
+    InterruptCommand,
     ProviderTestResultEvent,
     RunCommandDirectCommand,
     ScreenReadyEvent,
+    SessionEvent,
+    SetDesktopCommand,
     SettingsEvent,
     StartAudioTestCommand,
+    StartConversationCommand,
     StartRecordingCommand,
     StateEvent,
     StopAudioTestCommand,
@@ -56,7 +67,7 @@ from vox2ai.desktop_protocol import (
 )
 from vox2ai.errors import Vox2AIError
 from vox2ai.llm import LLMClient
-from vox2ai.providers import test_provider_connection
+from vox2ai.providers import SUBSCRIPTIONS, live_key, secret_id, test_provider_connection
 from vox2ai.recorder import AudioLevel, StreamingRecorder
 from vox2ai.screen_context import (
     CapturedScreen,
@@ -74,6 +85,7 @@ log = logging.getLogger("vox2ai")
 
 class ServerState(StrEnum):
     IDLE = "idle"
+    SPEAKING = "speaking"
     LISTENING = "listening"
     TRANSCRIBING = "transcribing"
     THINKING = "thinking"
@@ -95,6 +107,10 @@ class DesktopController:
         self._broadcast: Callable[[BackendEvent], None] | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
 
+        self._live = False
+        self._voice = False
+        self._language = config.voice.language
+        self._desktop = False
         self._generation = 0
         self._active_task: asyncio.Task[None] | None = None
         self._active_agent: AgentLoop | None = None
@@ -134,8 +150,14 @@ class DesktopController:
             self._loop.call_soon_threadsafe(self._broadcast, event)
 
     def _set_state(self, state: ServerState, message: str = "") -> None:
+        if state == ServerState.IDLE and self._voice:
+            self._voice = False
+            self._send(self.session())
         self._state = state
         self._send(StateEvent(state=state.value, message=message))
+
+    def session(self) -> SessionEvent:
+        return SessionEvent(voice=self._voice, desktop=self._desktop)
 
     def _settings_event(self) -> SettingsEvent:
         try:
@@ -147,6 +169,7 @@ class DesktopController:
             audio_devices=devices,
             capabilities={
                 "voice": bool(devices),
+                "tts": self._config.voice.mode != "local" or speech.available(),
                 "screen": screen_capture_available(),
                 "ocr": ocr_available(),
             },
@@ -164,7 +187,40 @@ class DesktopController:
             self._send(ErrorEvent(message="Invalid command payload."))
             return
 
-        if isinstance(cmd, SubmitPromptCommand):
+        if isinstance(cmd, StartConversationCommand):
+            if self._state != ServerState.IDLE:
+                return
+            if self._config.voice.mode != "local":
+                self._start_live()
+                return
+            if not speech.available():
+                self._send(ErrorEvent(message="Install espeak-ng or configure Piper to talk."))
+                return
+            self._voice = True
+            self._send(self.session())
+            await self._handle_start_recording()
+        elif isinstance(cmd, InterruptCommand):
+            if self._live:
+                await self._handle_cancel()
+                self._start_live()
+            elif self._voice and self._state == ServerState.SPEAKING:
+                await self._handle_cancel()
+                self._voice = True
+                self._send(self.session())
+                await self._handle_start_recording()
+        elif isinstance(cmd, SetDesktopCommand):
+            if not cmd.enabled and self._desktop:
+                await self._handle_cancel()
+            elif self._state == ServerState.IDLE and cmd.enabled:
+                if (
+                    not self._config.llm.supports_vision
+                    or self._config.llm.provider in SUBSCRIPTIONS
+                ):
+                    self._send(ErrorEvent(message="Desktop control requires a vision model."))
+                else:
+                    self._desktop = True
+            self._send(self.session())
+        elif isinstance(cmd, SubmitPromptCommand):
             await self._handle_submit_prompt(cmd.text, cmd.screen_context_id)
         elif isinstance(cmd, StartRecordingCommand):
             await self._handle_start_recording()
@@ -173,6 +229,7 @@ class DesktopController:
         elif isinstance(cmd, CancelCommand):
             await self._handle_cancel()
         elif isinstance(cmd, ClearConversationCommand):
+            await self._handle_cancel()
             self._conversation.clear()
             self._clear_screens()
             self._send(ConversationClearedEvent())
@@ -197,8 +254,53 @@ class DesktopController:
 
     # ── Voice recording ───────────────────────────────────────
 
-    async def _handle_start_recording(self) -> None:
-        if self._state in (
+    def _start_live(self) -> None:
+        mode = self._config.voice.mode
+        key = live_key(mode, self._config.llm)
+        if not key:
+            var = "GEMINI_API_KEY" if mode == "gemini_live" else "OPENAI_API_KEY"
+            self._send(ErrorEvent(message=f"Set {var} in the backend environment for live voice."))
+            return
+        self._stop_audio_test()
+        self._generation += 1
+        self._live = self._voice = True
+        self._desktop = False
+        self._send(self.session())
+        self._set_state(ServerState.THINKING, "Connecting to live voice…")
+        self._active_task = asyncio.create_task(self._run_live(mode, key, self._generation))
+
+    async def _run_live(self, mode: str, key: str, generation: int) -> None:
+        def event(kind: str, text: str) -> None:
+            if generation != self._generation:
+                return
+            if kind == "state":
+                self._set_state(ServerState(text))
+            elif kind == "transcript":
+                self._send(TranscriptEvent(text=text))
+                self._conversation.append("user", text)
+            elif kind == "answer":
+                self._send(AnswerStartEvent())
+                self._send(AnswerDoneEvent(text=text))
+                self._conversation.append("assistant", text)
+
+        try:
+            await live_voice.run_live(mode, key, self._config.voice.input_device, event)
+        except Exception as exc:
+            if generation == self._generation:
+                self._send(
+                    ErrorEvent(
+                        message="Live voice failed. " + str(exc).replace(key, "[hidden]")[:240]
+                    )
+                )
+        finally:
+            if generation == self._generation:
+                self._active_task = None
+                self._live = False
+                self._set_state(ServerState.IDLE)
+
+    async def _handle_start_recording(self, *, resume: bool = False, prefix: bytes = b"") -> None:
+        if not resume and self._state in (
+            ServerState.SPEAKING,
             ServerState.LISTENING,
             ServerState.TRANSCRIBING,
             ServerState.THINKING,
@@ -212,10 +314,11 @@ class DesktopController:
         generation = self._generation
         self._recording_started_at = time.monotonic()
         self._last_speech_at = self._recording_started_at
-        self._speech_detected = False
+        self._speech_detected = bool(prefix)
         self._auto_stop_pending = False
 
         recorder = StreamingRecorder(
+            prefix=prefix,
             sample_rate=self._config.voice.sample_rate,
             min_duration_seconds=self._config.voice.min_duration_seconds,
             min_rms=self._config.voice.min_rms,
@@ -243,7 +346,7 @@ class DesktopController:
 
         self._send_threadsafe(AudioLevelEvent(rms=level.rms, peak=level.peak, speaking=speaking))
 
-        if not self._config.voice.auto_finish or self._auto_stop_pending:
+        if (not self._voice and not self._config.voice.auto_finish) or self._auto_stop_pending:
             return
 
         elapsed_ms = (now - self._recording_started_at) * 1000
@@ -262,7 +365,7 @@ class DesktopController:
     async def _handle_stop_recording(self) -> None:
         if self._state != ServerState.LISTENING:
             return
-        await self._finish_recording(self._generation)
+        asyncio.create_task(self._finish_recording(self._generation))
 
     async def _finish_recording(self, generation: int) -> None:
         if generation != self._generation or self._recorder is None:
@@ -273,20 +376,22 @@ class DesktopController:
 
         try:
             recorded = await asyncio.to_thread(recorder.stop)
-        except Vox2AIError as exc:
+        except Exception as exc:
             if generation == self._generation:
                 self._send(ErrorEvent(message=str(exc)))
                 self._set_state(ServerState.IDLE)
             return
 
         try:
+            if generation != self._generation:
+                return
             result = await asyncio.to_thread(
                 transcribe_audio,
                 recorded.path,
                 self._config.voice.whisper_model,
                 self._config.voice.language,
             )
-        except Vox2AIError as exc:
+        except Exception as exc:
             if generation == self._generation:
                 self._send(ErrorEvent(message=str(exc)))
                 self._set_state(ServerState.IDLE)
@@ -298,6 +403,11 @@ class DesktopController:
         if generation != self._generation:
             return
 
+        self._language = (
+            (result.language or "en")
+            if self._config.voice.language == "auto"
+            else self._config.voice.language
+        )
         text = result.raw_text.strip()
         self._send(TranscriptEvent(text=text))
         await self._start_prompt_task(text, screen_context_id=None)
@@ -313,11 +423,7 @@ class DesktopController:
         if not cleaned:
             self._send(ErrorEvent(message="Empty prompt."))
             return
-        if self._state in (
-            ServerState.THINKING,
-            ServerState.ANSWERING,
-            ServerState.APPROVAL_REQUIRED,
-        ):
+        if self._state != ServerState.IDLE:
             self._send(ErrorEvent(message="Busy — wait or cancel the current request."))
             return
         await self._start_prompt_task(cleaned, screen_context_id=screen_context_id)
@@ -327,7 +433,7 @@ class DesktopController:
         prompt: str,
         screen_context_id: str | None,
     ) -> None:
-        if needs_setup(self._config):
+        if self._config.llm.provider != "codex" and needs_setup(self._config):
             self._send(ErrorEvent(message="Configure an AI provider or start local Ollama first."))
             self._send(self._settings_event())
             self._set_state(ServerState.IDLE)
@@ -335,6 +441,8 @@ class DesktopController:
 
         self._generation += 1
         generation = self._generation
+        self._answer_started = False
+        self._suppress_delta = False
         self._set_state(ServerState.THINKING, "Thinking...")
         self._active_task = asyncio.create_task(
             self._run_prompt(prompt, screen_context_id, generation)
@@ -359,7 +467,21 @@ class DesktopController:
 
             self._conversation.append("user", prompt)
             self._conversation.append("assistant", answer)
-            await self._stream_answer(answer, generation)
+            if not self._answer_started:
+                self._delta(answer, generation)
+            self._send(AnswerDoneEvent(text=answer))
+            self._active_agent = None
+            if self._voice:
+                self._set_state(ServerState.SPEAKING, "Speaking…")
+                prefix = bytearray()
+                await speech.speak_interruptible(
+                    answer, self._language, self._config.voice.input_device, prefix
+                )
+                if generation == self._generation:
+                    self._active_task = None
+                    await self._handle_start_recording(resume=True, prefix=bytes(prefix))
+            else:
+                self._set_state(ServerState.IDLE)
         except asyncio.CancelledError:
             return
         except Vox2AIError as exc:
@@ -384,8 +506,14 @@ class DesktopController:
         prompt: str,
         history: list[dict[str, str]],
         generation: int,
+        image: str | None = None,
+        screen_context: bool = False,
     ) -> str:
+        desktop = DesktopControl() if self._desktop else None
         agent = AgentLoop(
+            desktop=desktop,
+            screen_context=screen_context,
+            on_delta=lambda delta: self._delta(delta, generation),
             llm_client=self._llm,
             tool_registry=self._tools,
             safety=self._config.safety,
@@ -398,7 +526,13 @@ class DesktopController:
             request_approval=lambda req: self._await_user_approval(req, generation),
         )
         self._active_agent = agent
-        return await agent.run(prompt, history=history)
+        try:
+            return await agent.run(prompt, history=history, image=image)
+        finally:
+            if desktop:
+                await desktop.close()
+                self._desktop = False
+                self._send(self.session())
 
     async def _answer_with_screen(
         self,
@@ -407,30 +541,19 @@ class DesktopController:
         history: list[dict[str, str]],
         generation: int,
     ) -> str:
-        if self._config.llm.supports_vision:
-            try:
-                return await asyncio.to_thread(
-                    self._llm.complete_with_image,
-                    (
-                        "You are vox2ai, a concise Linux desktop assistant. "
-                        "Answer the user's question about the attached screenshot."
-                    ),
-                    question,
-                    screen.image_path,
-                    screen.mime_type,
-                )
-            except Vox2AIError as exc:
-                if not ocr_available():
-                    raise
-                log.info("Vision call failed (%s); falling back to OCR", exc)
-
+        if self._config.llm.supports_vision and self._config.llm.provider not in SUBSCRIPTIONS:
+            raw = await asyncio.to_thread(screen.image_path.read_bytes)
+            image = f"data:{screen.mime_type};base64," + base64.b64encode(raw).decode()
+            return await self._run_agent(question, history, generation, image)
+        if not ocr_available():
+            raise Vox2AIError("Enable vision or install Tesseract to read screenshots.")
         ocr_text = await asyncio.to_thread(
             ocr_screen, screen.image_path, self._config.voice.language
         )
         if isinstance(ocr_text, Vox2AIError):
             raise ocr_text
         combined = f"Screen OCR text:\n{ocr_text}\n\nQuestion: {question}"
-        return await self._run_agent(combined, history, generation)
+        return await self._run_agent(combined, history, generation, screen_context=True)
 
     async def _await_user_approval(
         self,
@@ -471,6 +594,8 @@ class DesktopController:
 
     async def _handle_run_command_direct(self, command: str) -> None:
         """Run a shell command clicked from a Markdown code card, using the same approval gate."""
+        if self._state != ServerState.IDLE:
+            return
         cmd = command.strip()
         if not cmd:
             return
@@ -489,6 +614,7 @@ class DesktopController:
 
         self._generation += 1
         generation = self._generation
+        self._set_state(ServerState.THINKING)
         self._active_task = asyncio.create_task(self._run_direct_command_task(cmd, generation))
 
     async def _run_direct_command_task(self, cmd: str, generation: int) -> None:
@@ -537,26 +663,27 @@ class DesktopController:
             if generation == self._generation:
                 self._active_task = None
 
-    async def _stream_answer(self, text: str, generation: int) -> None:
-        if generation != self._generation:
+    def _delta(self, delta: str, generation: int) -> None:
+        if not delta or generation != self._generation or self._suppress_delta:
             return
-        self._set_state(ServerState.ANSWERING, "")
-        self._send(AnswerStartEvent())
-        chunk_size = 48
-        for idx in range(0, len(text), chunk_size):
-            if generation != self._generation:
-                return
-            self._send(AnswerDeltaEvent(delta=text[idx : idx + chunk_size]))
-            await asyncio.sleep(0)
-        if generation != self._generation:
-            return
-        self._send(AnswerDoneEvent(text=text))
-        self._set_state(ServerState.IDLE)
+        if not self._answer_started:
+            self._answer_started = True
+            self._set_state(ServerState.ANSWERING)
+            self._send(AnswerStartEvent())
+        # Delay potentially private XML regions until the final sanitized answer.
+        if "<" in delta:
+            self._suppress_delta = True
+            delta = delta.split("<", 1)[0]
+        if delta:
+            self._send(AnswerDeltaEvent(delta=delta))
 
     # ── Cancellation ──────────────────────────────────────────
 
     async def _handle_cancel(self) -> None:
         self._generation += 1
+        self._clear_screens()
+        self._live = self._desktop = self._voice = False
+        self._send(self.session())
         if self._recorder is not None:
             self._recorder.cancel()
             self._recorder = None
@@ -576,10 +703,15 @@ class DesktopController:
     # ── Screen capture ────────────────────────────────────────
 
     async def _handle_capture_screen(self) -> None:
+        generation = self._generation
         result = await capture_screen()
         if isinstance(result, Vox2AIError):
             self._send(ErrorEvent(message=str(result)))
             return
+        if generation != self._generation:
+            result.image_path.unlink(missing_ok=True)
+            return
+        self._clear_screens()
         context_id = uuid.uuid4().hex[:12]
         self._screens[context_id] = result
         self._send(
@@ -607,19 +739,19 @@ class DesktopController:
             self._send(ErrorEvent(message=f"Invalid settings: {exc}"))
             return
 
+        if updated.llm.api_key and updated.llm.api_key != self._config.llm.api_key:
+            with contextlib.suppress(Exception):
+                get_secret_store().save(secret_id(updated.llm), updated.llm.api_key)
         self._config = updated
         self._rebuild_clients()
         self._send(self._settings_event())
 
     async def _handle_test_provider(self, llm_override: dict[str, Any] | None) -> None:
-        test_cfg = self._config.llm.model_copy()
-        if llm_override:
-            for field in ("provider", "model", "base_url", "api_key"):
-                if field in llm_override and llm_override[field] is not None:
-                    val = str(llm_override[field]).strip()
-                    if field == "api_key" and not val:
-                        continue
-                    setattr(test_cfg, field, val)
+        try:
+            test_cfg = apply_settings_patch(self._config, {"llm": llm_override or {}}).llm
+        except ValueError:
+            self._send(ProviderTestResultEvent(ok=False, message="Invalid provider settings."))
+            return
         ok, message = await asyncio.to_thread(test_provider_connection, test_cfg)
         self._send(ProviderTestResultEvent(ok=ok, message=message))
 
@@ -658,21 +790,25 @@ def apply_settings_patch(config: AppConfig, patch: dict[str, Any]) -> AppConfig:
     llm_patch = patch.get("llm")
     if isinstance(llm_patch, dict):
         llm_data = dict(data["llm"])
+        if llm_patch.get("provider", config.llm.provider) != config.llm.provider:
+            llm_data.update(api_key="", api_key_env="", model="", base_url="")
+        if llm_patch.get("base_url", llm_data["base_url"]) != llm_data["base_url"]:
+            llm_data.update(api_key="", api_key_env="")
         for key in ("provider", "model", "base_url", "supports_vision", "timeout_seconds"):
             if key in llm_patch and llm_patch[key] is not None:
                 llm_data[key] = llm_patch[key]
-        if "api_key" in llm_patch:
+        if "api_key" in llm_patch and llm_data["provider"] not in SUBSCRIPTIONS | {"codex"}:
             raw_key = str(llm_patch["api_key"] or "").strip()
             if raw_key:
                 llm_data["api_key"] = raw_key
-                with contextlib.suppress(Exception):
-                    get_secret_store().save("api_key", raw_key)
+
         data["llm"] = llm_data
 
     voice_patch = patch.get("voice")
     if isinstance(voice_patch, dict):
         voice_data = dict(data["voice"])
         for key in (
+            "mode",
             "whisper_model",
             "language",
             "input_device",
@@ -703,19 +839,38 @@ class DesktopServer:
         self._controller = DesktopController(config)
         self._clients: set[Any] = set()
         self._server: Any = None
+        self._token = secrets.token_urlsafe(32)
+        self._owner: Any = None
 
     @property
     def controller(self) -> DesktopController:
         return self._controller
 
+    def _authorize(self, connection: Any, request: Any) -> Any:
+        headers = request.headers.get_all("Authorization")
+        if len(headers) != 1 or not secrets.compare_digest(
+            headers[0].encode(), f"Bearer {self._token}".encode()
+        ):
+            return connection.respond(401, "Authorization required")
+        return None
+
     async def start(self) -> None:
         loop = asyncio.get_running_loop()
+        if self._config.server.host not in {"localhost", "127.0.0.1", "::1"}:
+            raise Vox2AIError("The desktop server must listen on loopback.")
         self._controller.set_broadcast(self._broadcast, loop)
         self._server = await websockets.serve(
             self._handle_client,
             self._config.server.host,
             self._config.server.port,
+            process_request=self._authorize,
+            origins=[None],
         )
+        directory = user_runtime_path("vox2ai", ensure_exists=True)
+        directory.chmod(0o700)
+        with tempfile.NamedTemporaryFile(dir=directory, delete=False) as token:
+            token.write(self._token.encode())
+        os.replace(token.name, directory / "token")
         log.info(
             "vox2ai server listening on ws://%s:%d",
             self._config.server.host,
@@ -746,13 +901,37 @@ class DesktopServer:
         try:
             await websocket.send(serialize_event(StateEvent(state=self._controller.state.value)))
             await websocket.send(serialize_event(self._controller._settings_event()))
+            await websocket.send(serialize_event(self._controller.session()))
             async for message in websocket:
                 if isinstance(message, str):
+                    cmd = parse_client_command(message)
+                    if isinstance(
+                        cmd,
+                        (
+                            StartConversationCommand,
+                            StartRecordingCommand,
+                            SetDesktopCommand,
+                            CaptureScreenCommand,
+                            SubmitPromptCommand,
+                            RunCommandDirectCommand,
+                        ),
+                    ):
+                        if (
+                            self._owner is not None
+                            and websocket != self._owner
+                            and self._controller.state != ServerState.IDLE
+                        ):
+                            continue
+                        self._owner = websocket
                     await self._controller.handle_command(message)
         except websockets.ConnectionClosed:
             pass
         finally:
             self._clients.discard(websocket)
+            if websocket is self._owner:
+                self._owner = None
+                await self._controller._handle_cancel()
+                self._controller._clear_screens()
 
 
 def run_server(host: str | None = None, port: int | None = None) -> None:

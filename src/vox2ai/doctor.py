@@ -7,6 +7,7 @@ import sys
 
 import click
 
+from vox2ai import speech
 from vox2ai.audio_input import list_input_devices
 from vox2ai.config import config_path, load_config
 from vox2ai.providers import is_provider_configured, resolve_base_url, resolve_model
@@ -28,9 +29,22 @@ def run_doctor() -> None:
         (
             "AI Provider",
             is_provider_configured(cfg.llm),
-            f"{cfg.llm.provider} / {resolve_model(cfg.llm)} ({resolve_base_url(cfg.llm)})",
+            "ChatGPT via Codex CLI"
+            if cfg.llm.provider == "codex"
+            else f"{cfg.llm.provider} / {resolve_model(cfg.llm)} ({resolve_base_url(cfg.llm)})",
         ),
     ]
+
+    tts = speech.available()
+    checks.append(("Spoken replies", tts, "local" if tts else "optional (install espeak-ng)"))
+    gst = bool(shutil.which("gst-launch-1.0") and shutil.which("gst-inspect-1.0"))
+    checks.append(
+        (
+            "Desktop capture tools",
+            gst,
+            "GStreamer installed" if gst else "optional (install GStreamer tools)",
+        )
+    )
 
     try:
         devices = list_input_devices()

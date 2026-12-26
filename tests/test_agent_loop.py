@@ -10,7 +10,7 @@ import pytest
 from vox2ai.agent.loop import AgentLoop, ApprovalRequest
 from vox2ai.agent.sanitizer import sanitize_answer
 from vox2ai.agent.tool_registry import build_default_registry
-from vox2ai.config import SafetyConfig
+from vox2ai.config import LLMConfig, SafetyConfig
 from vox2ai.llm import LLMResponse, ToolCall
 
 
@@ -19,10 +19,13 @@ class FakeLLM:
         self._responses = list(responses)
         self.calls: list[list[dict[str, Any]]] = []
 
-    def chat(
+    config = LLMConfig()
+
+    async def stream(
         self,
         messages: list[dict[str, Any]],
-        tools: list[dict[str, Any]] | None = None,
+        tools: list[dict[str, Any]],
+        _on_delta: Any,
     ) -> LLMResponse:
         self.calls.append(list(messages))
         assert tools is not None and len(tools) > 0

@@ -21,7 +21,20 @@ class ProviderTemplate:
     requires_api_key: bool
 
 
+SUBSCRIPTIONS = {"claude", "opencode", "gemini"}
+
 PROVIDER_TEMPLATES: dict[ProviderId, ProviderTemplate] = {
+    "gemini": ProviderTemplate("gemini", "Gemini CLI", "", "", "", False),
+    "claude": ProviderTemplate("claude", "Claude Code", "", "", "", False),
+    "opencode": ProviderTemplate("opencode", "OpenCode Go", "", "", "", False),
+    "codex": ProviderTemplate(
+        provider_id="codex",
+        display_name="ChatGPT (Codex account)",
+        base_url="",
+        default_model="",
+        env_var="",
+        requires_api_key=False,
+    ),
     "openai": ProviderTemplate(
         provider_id="openai",
         display_name="OpenAI",
@@ -84,24 +97,39 @@ def resolve_model(config: LLMConfig) -> str:
     return get_template(config.provider).default_model
 
 
+def secret_id(config: LLMConfig) -> str:
+    return f"api_key:{config.provider}:{resolve_base_url(config)}"
+
+
 def resolve_api_key(config: LLMConfig, override: str | None = None) -> str:
     """Resolve an API key from explicit override, env var, keyring, or config."""
+    if config.provider == "codex" or config.provider in SUBSCRIPTIONS:
+        return ""
     template = get_template(config.provider)
-    env_var = config.api_key_env.strip() or template.env_var
+    # Never forward another endpoint's credentials when switching providers.
+    standard = config.provider != "custom" and resolve_base_url(config) == template.base_url
+    env_var = config.api_key_env.strip() or (template.env_var if standard else "")
     candidates = (
         override,
         config.api_key,
         os.environ.get(env_var) if env_var else None,
-        get_secret_store().get("api_key"),
     )
     for candidate in candidates:
         key = (candidate or "").strip()
         if key:
             return key
-    return ""
+    if config.provider in {"lmstudio", "ollama"}:
+        return ""
+    return (get_secret_store().get(secret_id(config)) or "").strip()
 
 
 def is_provider_configured(config: LLMConfig) -> bool:
+    if config.provider in SUBSCRIPTIONS:
+        return True
+    if config.provider == "codex":
+        from vox2ai.accounts import probe_account
+
+        return probe_account()
     template = get_template(config.provider)
     if not resolve_base_url(config) or not resolve_model(config):
         return False
@@ -128,6 +156,14 @@ def probe_ollama_model(timeout: float = 0.4) -> str | None:
 
 def test_provider_connection(config: LLMConfig) -> tuple[bool, str]:
     """Quick connectivity & auth check against the configured LLM endpoint."""
+    if config.provider in SUBSCRIPTIONS:
+        from vox2ai.subscriptions import check_subscription
+
+        return check_subscription(config.provider)
+    if config.provider == "codex":
+        from vox2ai.accounts import test_account_connection
+
+        return test_account_connection()
     base_url = resolve_base_url(config)
     if not base_url:
         return False, "Base URL is required for custom providers."
@@ -159,3 +195,21 @@ def test_provider_connection(config: LLMConfig) -> tuple[bool, str]:
         return False, f"Timed out connecting to {base_url}."
     except Exception as exc:
         return False, f"Connection error: {exc}"
+
+
+def live_key(mode: str, config: LLMConfig) -> str:
+    from urllib.parse import urlsplit
+
+    endpoint = urlsplit(resolve_base_url(config))
+    host = endpoint.hostname if endpoint.scheme == "https" else None
+    if mode == "gemini_live":
+        return (
+            os.getenv("GEMINI_API_KEY")
+            or os.getenv("GOOGLE_API_KEY")
+            or (resolve_api_key(config) if host == "generativelanguage.googleapis.com" else "")
+        )
+    if mode == "openai_realtime":
+        return os.getenv("OPENAI_API_KEY") or (
+            resolve_api_key(config) if host == "api.openai.com" else ""
+        )
+    return ""

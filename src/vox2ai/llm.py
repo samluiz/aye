@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-import base64
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
 from openai import (
     APIConnectionError,
     APIError,
+    AsyncOpenAI,
     AuthenticationError,
     BadRequestError,
     OpenAI,
@@ -45,9 +45,11 @@ def _parse_tool_arguments(raw: str | None) -> dict[str, Any]:
         return {}
     try:
         parsed = json.loads(raw)
-        return parsed if isinstance(parsed, dict) else {}
-    except json.JSONDecodeError:
-        return {}
+    except json.JSONDecodeError as exc:
+        raise LLMError("Invalid tool arguments.") from exc
+    if not isinstance(parsed, dict):
+        raise LLMError("Expected an object for tool arguments.")
+    return parsed
 
 
 class LLMClient:
@@ -57,10 +59,11 @@ class LLMClient:
         self._config = config
         self._client: OpenAI | None = None
 
-    def _get_client(self) -> OpenAI:
-        if self._client is not None:
-            return self._client
+    @property
+    def config(self) -> LLMConfig:
+        return self._config
 
+    def _client_options(self) -> dict[str, Any]:
         base_url = resolve_base_url(self._config)
         if not base_url:
             raise LLMError("No base URL configured for custom provider.")
@@ -73,12 +76,92 @@ class LLMClient:
                 f"Set {template.env_var} or paste your key in Settings."
             )
 
-        self._client = OpenAI(
-            api_key=api_key or "local",
-            base_url=base_url,
-            timeout=self._config.timeout_seconds,
-        )
+        return {
+            "api_key": api_key or "local",
+            "base_url": base_url,
+            "timeout": self._config.timeout_seconds,
+        }
+
+    def _get_client(self) -> OpenAI:
+        if self._client is None:
+            self._client = OpenAI(**self._client_options())
         return self._client
+
+    async def stream(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None,
+        on_delta: Callable[[str], None],
+    ) -> LLMResponse:
+        """Stream text and assemble indexed tool fragments without blocking the loop.
+
+        The callback receives raw text fragments on the calling event loop. Cancel
+        the task to close the response and its per-request HTTP client. Tool-less
+        retry happens only before consuming a response, so text is never replayed.
+        """
+        kwargs: dict[str, Any] = {
+            "model": resolve_model(self._config),
+            "messages": messages,
+            "temperature": 0.2,
+            "stream": True,
+        }
+        if tools:
+            kwargs.update(tools=tools, tool_choice="auto")
+        content: list[str] = []
+        fragments: dict[int, dict[str, str]] = {}
+        saw_choice = False
+        try:
+            async with AsyncOpenAI(**self._client_options()) as client:
+                try:
+                    response = await client.chat.completions.create(**kwargs)
+                except BadRequestError as exc:
+                    if not tools or "tool" not in str(exc).lower():
+                        raise
+                    kwargs.pop("tools", None)
+                    kwargs.pop("tool_choice", None)
+                    response = await client.chat.completions.create(**kwargs)
+                async with response:
+                    async for chunk in response:
+                        for choice in chunk.choices:
+                            if choice.index != 0:
+                                continue
+                            saw_choice = True
+                            delta = choice.delta
+                            if delta.content:
+                                content.append(delta.content)
+                                on_delta(delta.content)
+                            for call in delta.tool_calls or []:
+                                fields = fragments.setdefault(
+                                    call.index, {"id": "", "name": "", "arguments": ""}
+                                )
+                                if call.id:
+                                    fields["id"] += call.id
+                                if call.function is not None:
+                                    fields["name"] += call.function.name or ""
+                                    fields["arguments"] += call.function.arguments or ""
+        except AuthenticationError as exc:
+            raise LLMError("Authentication failed — check your API key.") from exc
+        except RateLimitError as exc:
+            raise LLMError("Rate limited by provider — try again shortly.") from exc
+        except APIConnectionError as exc:
+            raise LLMError(f"Could not connect to {resolve_base_url(self._config)}: {exc}") from exc
+        except APIError as exc:
+            raise LLMError(f"API error: {exc}") from exc
+
+        if not saw_choice:
+            raise LLMError("LLM returned no choices.")
+        tool_calls: list[ToolCall] = []
+        for index in sorted(fragments):
+            fields = fragments[index]
+            if not fields["id"] or not fields["name"]:
+                raise LLMError("LLM returned an incomplete tool call.")
+            tool_calls.append(
+                ToolCall(fields["id"], fields["name"], _parse_tool_arguments(fields["arguments"]))
+            )
+        text = "".join(content).strip()
+        if not text and not tool_calls:
+            raise LLMError("LLM returned an empty response.")
+        return LLMResponse(content=text, tool_calls=tool_calls)
 
     def chat(
         self,
@@ -142,46 +225,3 @@ class LLMClient:
             raise LLMError("LLM returned an empty response.")
 
         return LLMResponse(content=content, tool_calls=tool_calls)
-
-    def complete_with_image(
-        self,
-        system_prompt: str,
-        user_prompt: str,
-        image_path: Path,
-        mime_type: str = "image/png",
-    ) -> str:
-        """Ask a vision-capable model about a local screenshot."""
-        client = self._get_client()
-        model = resolve_model(self._config)
-        try:
-            encoded = base64.b64encode(image_path.read_bytes()).decode("ascii")
-            response = client.chat.completions.create(
-                model=model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {
-                        "role": "user",
-                        "content": [
-                            {"type": "text", "text": user_prompt},
-                            {
-                                "type": "image_url",
-                                "image_url": {"url": f"data:{mime_type};base64,{encoded}"},
-                            },
-                        ],
-                    },
-                ],
-                temperature=0.2,
-            )
-        except AuthenticationError as exc:
-            raise LLMError("Authentication failed — check your API key.") from exc
-        except RateLimitError as exc:
-            raise LLMError("Rate limited by provider — try again shortly.") from exc
-        except APIConnectionError as exc:
-            raise LLMError(f"Could not connect to {resolve_base_url(self._config)}: {exc}") from exc
-        except APIError as exc:
-            raise LLMError(f"Vision API error: {exc}") from exc
-
-        content = (response.choices[0].message.content or "").strip() if response.choices else ""
-        if not content:
-            raise LLMError("Vision model returned an empty response.")
-        return content

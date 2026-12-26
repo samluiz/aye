@@ -34,6 +34,7 @@ def sanitize_config(config: AppConfig) -> dict[str, Any]:
             "api_key_preview": mask_api_key(key) or "",
         },
         "voice": {
+            "mode": config.voice.mode,
             "whisper_model": config.voice.whisper_model,
             "language": config.voice.language,
             "input_device": config.voice.input_device,

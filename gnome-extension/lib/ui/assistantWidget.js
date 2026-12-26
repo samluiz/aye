@@ -65,7 +65,7 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         this._onOpenPrefs = onOpenPrefs;
         this._onClosePopup = onClosePopup;
         this._thinkingIndicator = null;
-        this._setupProvider = 'openai';
+        this._setupProvider = 'codex';
 
         this._shell = vbox(4, 'vox2ai-shell');
         this.add_child(this._shell);
@@ -99,6 +99,11 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         header.add_child(this._statusBadge);
 
         header.add_child(new St.Widget({x_expand: true}));
+        this._stopBtn = makeButton('Stop', 'vox2ai-button vox2ai-secondary-button', () => {
+            this._controller.cancel();
+        });
+        this._stopBtn.accessible_name = 'Stop task, voice, and desktop access (Ctrl+Shift+Esc)';
+        header.add_child(this._stopBtn);
 
         const clearBtn = makeButton('New', 'vox2ai-utility-button', () => {
             this._controller.clearConversation();
@@ -106,7 +111,7 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         });
         header.add_child(clearBtn);
 
-        const prefsBtn = makeButton('⚙', 'vox2ai-utility-button', () => {
+        const prefsBtn = makeButton('Settings', 'vox2ai-utility-button', () => {
             this._onClosePopup?.();
             this._onOpenPrefs?.();
         });
@@ -154,13 +159,13 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
     _buildQuickSetup(container) {
         container.add_child(wrapLabel('Quick Setup', 'vox2ai-pill-label'));
         container.add_child(wrapLabel(
-            'Paste an API key or connect a local Ollama instance to get started.',
+            'Use your ChatGPT sign-in: run “codex login” once. No API key or model needed.',
             'vox2ai-hint',
         ));
 
         const providerRow = hbox(6);
         this._providerButtons = {};
-        for (const [id, label] of [['openai', 'OpenAI'], ['openrouter', 'OpenRouter'], ['ollama', 'Ollama']]) {
+        for (const [id, label] of [['codex', 'ChatGPT'], ['openai', 'OpenAI'], ['openrouter', 'OpenRouter'], ['ollama', 'Ollama']]) {
             const btn = makeButton(label, 'vox2ai-button vox2ai-secondary-button', () => {
                 this._selectSetupProvider(id);
             });
@@ -176,6 +181,7 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
             x_expand: true,
         });
         container.add_child(this._setupKeyEntry);
+        this._setupKeyEntry.clutter_text.set_password_char('●');
 
         this._setupModelEntry = new St.Entry({
             text: 'gpt-4.1-mini',
@@ -189,20 +195,20 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         const saveBtn = makeButton('Save & Start', 'vox2ai-button vox2ai-primary-button', () => {
             const key = this._setupKeyEntry.get_text().trim();
             const model = this._setupModelEntry.get_text().trim();
-            if (this._setupProvider !== 'ollama' && !key) {
+            if (!['codex', 'ollama'].includes(this._setupProvider) && !key) {
                 this._controller.showToast('Paste an API key first');
                 return;
             }
             this._controller.saveQuickSetup({
                 provider: this._setupProvider,
-                model: model || (this._setupProvider === 'ollama' ? 'llama3.2' : 'gpt-4.1-mini'),
-                apiKey: key,
+                model: this._setupProvider === 'codex' ? '' : model || (this._setupProvider === 'ollama' ? 'llama3.2' : 'gpt-4.1-mini'),
+                apiKey: this._setupProvider === 'codex' ? '' : key,
             });
             this._setupKeyEntry.set_text('');
         });
         container.add_child(saveBtn);
 
-        this._selectSetupProvider('openai');
+        this._selectSetupProvider('codex');
     }
 
     _selectSetupProvider(providerId) {
@@ -212,7 +218,11 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
                 ? 'vox2ai-button vox2ai-primary-button'
                 : 'vox2ai-button vox2ai-secondary-button';
         }
-        if (providerId === 'ollama') {
+        this._setupModelEntry.visible = providerId !== 'codex';
+        if (providerId === 'codex') {
+            this._setupKeyEntry.visible = false;
+            this._setupModelEntry.set_text('');
+        } else if (providerId === 'ollama') {
             this._setupKeyEntry.visible = false;
             this._setupModelEntry.set_text('llama3.2');
         } else if (providerId === 'openrouter') {
@@ -260,6 +270,28 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
     // ── Bottom Composer ───────────────────────────────────────
 
     _buildComposer() {
+        const sessionRow = hbox(6);
+        this._desktopBtn = makeButton('Desktop: off', 'vox2ai-button vox2ai-secondary-button', () => {
+            this._controller.setDesktop(!this._controller.state.desktop);
+        });
+        this._desktopBtn.accessible_name = 'Allow desktop viewing and control for this session';
+        sessionRow.add_child(this._desktopBtn);
+        this._handsfreeBtn = makeButton('Handsfree', 'vox2ai-button vox2ai-secondary-button', () => {
+            if (this._controller.state.voice)
+                this._controller.cancel();
+            else
+                this._controller.startConversation();
+        });
+        sessionRow.add_child(this._handsfreeBtn);
+        this._interruptBtn = makeButton('Interrupt & listen', 'vox2ai-button vox2ai-secondary-button', () => {
+            this._controller.interrupt();
+        });
+        sessionRow.add_child(this._interruptBtn);
+        this._shell.add_child(sessionRow);
+        this._shell.add_child(wrapLabel(
+            'Desktop access allows screen and input actions. A screenshot attachment does not enable control. Stop revokes access.',
+            'vox2ai-hint',
+        ));
         const composer = hbox(4, 'vox2ai-composer');
         const inputWrap = hbox(4, 'vox2ai-input-container');
 
@@ -283,6 +315,7 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
             }),
         });
         this._cameraBtn.connect('clicked', () => this._controller.captureScreen());
+        this._cameraBtn.accessible_name = 'Attach a screenshot';
         inputWrap.add_child(this._cameraBtn);
 
         this._micBtn = new St.Button({
@@ -293,7 +326,11 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
             child: new St.Widget({style_class: 'vox2ai-red-dot'}),
         });
         this._micBtn.connect('clicked', () => {
-            if (this._controller.state.status === State.LISTENING)
+            if (this._controller.state.status === State.SPEAKING)
+                this._controller.interrupt();
+            else if (this._controller.state.voice)
+                this._controller.cancel();
+            else if (this._controller.state.status === State.LISTENING)
                 this._controller.stopRecording();
             else
                 this._controller.startRecording();
@@ -311,6 +348,7 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
             }),
         });
         this._sendBtn.connect('clicked', () => this._submitEntry());
+        this._sendBtn.accessible_name = 'Send message';
         inputWrap.add_child(this._sendBtn);
 
         composer.add_child(inputWrap);
@@ -321,8 +359,8 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         const text = this._entry.get_text().trim();
         if (!text)
             return;
-        this._entry.set_text('');
-        this._controller.submitPrompt(text);
+        if (this._controller.submitPrompt(text))
+            this._entry.set_text('');
     }
 
     focusInput() {
@@ -338,7 +376,22 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
 
     _render(state) {
         this._statusBadge.set_text(this._statusText(state));
+        const connected = state.connectionState === 'connected';
+        this._stopBtn.reactive = connected;
+        const idle = state.status === State.IDLE;
+        this._desktopBtn.reactive = connected && (idle || state.desktop);
+        this._desktopBtn.set_label(state.desktop ? 'Desktop: on' : 'Desktop: off');
+        this._desktopBtn.set_checked(state.desktop);
+        this._interruptBtn.visible = state.status === State.SPEAKING;
+        this._handsfreeBtn.visible = !!state.capabilities?.tts;
+        const live = {gemini_live: 'Gemini Live', openai_realtime: 'OpenAI Realtime'}[state.config?.voice?.mode];
+        this._handsfreeBtn.reactive = connected && (idle || state.voice) && (!!live || !state.needsSetup) && !!state.capabilities?.voice;
+        this._handsfreeBtn.set_label(state.voice ? 'End handsfree' : live || 'Handsfree');
         this._cameraBtn.visible = !!state.capabilities?.screen;
+        this._cameraBtn.reactive = connected && idle;
+        this._micBtn.reactive = connected && !state.needsSetup && !!state.capabilities?.voice;
+        this._micBtn.accessible_name = state.voice ? 'End voice conversation' : 'Dictate one message';
+        this._sendBtn.reactive = connected && idle && !state.needsSetup;
 
         // First-run inline setup
         const showSetup = state.connectionState === 'connected' && state.needsSetup;
@@ -353,7 +406,9 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
                 this._waveformBars[i].height = Math.max(4, Math.round(4 + v * 24));
             }
             this._listeningLabel.set_text(
-                state.speaking ? 'Speaking…' : 'Listening… (Ctrl+Space to send)',
+                state.speaking ? 'Hearing you…' : state.voice
+                    ? 'Listening handsfree… pause to send'
+                    : 'Dictating… Ctrl+Space to send',
             );
         }
 
@@ -378,6 +433,15 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
             return 'offline';
         if (state.status === State.BACKEND_STARTING)
             return 'starting…';
+        if (state.status !== State.IDLE)
+            return state.status === State.SPEAKING ? 'Speaking…' : state.status.replaceAll('_', ' ');
+        if (state.voice)
+            return 'Voice on';
+        const name = {gemini: 'Gemini', claude: 'Claude', opencode: 'OpenCode Go'}[state.config?.llm?.provider];
+        if (name)
+            return name;
+        if (state.config?.llm?.provider === 'codex')
+            return 'ChatGPT';
         if (state.config?.llm?.model)
             return state.config.llm.model;
         return '';
@@ -403,6 +467,9 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
     }
 
     _renderApproval(approval) {
+        if (this._lastApproval === approval)
+            return;
+        this._lastApproval = approval;
         this._approvalBox.destroy_all_children();
         if (!approval) {
             this._approvalBox.visible = false;
@@ -439,6 +506,23 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
     }
 
     _renderTimeline(state) {
+        if (this._timelineMessages === state.messages && this._timelineStatus === state.status &&
+            this._timelineSetup === state.needsSetup)
+            return;
+        const previous = this._timelineMessages;
+        const last = state.messages.at(-1);
+        const follow = this._scrollArea.isAtBottom();
+        this._timelineMessages = state.messages;
+        this._timelineStatus = state.status;
+        this._timelineSetup = state.needsSetup;
+        if (this._streamingLabel && last?.streaming && previous?.length === state.messages.length &&
+            state.messages.slice(0, -1).every((message, i) => message === previous[i])) {
+            this._streamingLabel.set_text(last.text || '');
+            if (follow)
+                this._scrollArea.scrollToBottom();
+            return;
+        }
+        this._streamingLabel = null;
         if (this._thinkingIndicator) {
             this._thinkingIndicator.destroy();
             this._thinkingIndicator = null;
@@ -477,7 +561,10 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
                 content.add_child(card);
             } else if (msg.role === 'assistant') {
                 const box = vbox(4, 'vox2ai-markdown-view');
-                renderMarkdown(box, msg.text || '', {
+                if (msg.streaming) {
+                    this._streamingLabel = wrapLabel(msg.text || '', 'vox2ai-message-assistant');
+                    box.add_child(this._streamingLabel);
+                } else renderMarkdown(box, msg.text || '', {
                     onCopy: (txt, fb) => this._controller.copyText(txt, fb),
                     onExplainCommand: (cmd) => this._controller.explainCommand(cmd),
                     onRunCommand: (cmd) => this._controller.runCommandDirect(cmd),
@@ -499,7 +586,8 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
             content.add_child(row);
         }
 
-        this._scrollArea.scrollToBottom();
+        if (follow)
+            this._scrollArea.scrollToBottom();
     }
 
     destroy() {

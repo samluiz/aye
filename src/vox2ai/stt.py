@@ -6,8 +6,10 @@ import os
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from faster_whisper import WhisperModel
+if TYPE_CHECKING:
+    from faster_whisper import WhisperModel
 
 from vox2ai.errors import TranscriptionError
 
@@ -25,6 +27,8 @@ class TranscriptionResult:
 
 @lru_cache(maxsize=2)
 def _load_model(model_name: str) -> WhisperModel:
+    from faster_whisper import WhisperModel
+
     return WhisperModel(model_name, device="cpu", compute_type="int8")
 
 

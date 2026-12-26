@@ -72,8 +72,24 @@ class StopAudioTestCommand(BaseModel):
     type: Literal["stop_audio_test"] = "stop_audio_test"
 
 
+class StartConversationCommand(BaseModel):
+    type: Literal["start_conversation"] = "start_conversation"
+
+
+class InterruptCommand(BaseModel):
+    type: Literal["interrupt"] = "interrupt"
+
+
+class SetDesktopCommand(BaseModel):
+    type: Literal["set_desktop"] = "set_desktop"
+    enabled: bool
+
+
 ClientCommand = (
-    SubmitPromptCommand
+    SetDesktopCommand
+    | InterruptCommand
+    | StartConversationCommand
+    | SubmitPromptCommand
     | StartRecordingCommand
     | StopRecordingCommand
     | CancelCommand
@@ -90,6 +106,9 @@ ClientCommand = (
 )
 
 _COMMAND_MAP: dict[str, type[BaseModel]] = {
+    "start_conversation": StartConversationCommand,
+    "interrupt": InterruptCommand,
+    "set_desktop": SetDesktopCommand,
     "submit_prompt": SubmitPromptCommand,
     "start_recording": StartRecordingCommand,
     "stop_recording": StopRecordingCommand,
@@ -223,8 +242,15 @@ class ErrorEvent(BaseModel):
     message: str
 
 
+class SessionEvent(BaseModel):
+    type: Literal["session"] = "session"
+    voice: bool
+    desktop: bool
+
+
 BackendEvent = (
-    StateEvent
+    SessionEvent
+    | StateEvent
     | AudioLevelEvent
     | TranscriptEvent
     | ToolStartedEvent

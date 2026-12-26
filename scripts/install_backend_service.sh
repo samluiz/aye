@@ -27,6 +27,18 @@ echo "[vox2ai] Using vox2ai: ${VOX2AI}"
 SERVICE_DIR="${HOME}/.config/systemd/user"
 mkdir -p "${SERVICE_DIR}"
 
+# User services do not source shell profiles. Resolve version-manager symlinks
+# while the installing shell can still see Codex and its Node interpreter.
+SERVICE_PATH="/usr/local/bin:/usr/bin:/bin"
+for tool in piper agy claude opencode node codex; do
+  if executable="$(type -P "$tool")"; then
+    directory="$(cd -P "$(dirname "$executable")" && pwd -P)"
+    if [[ "$directory" =~ ^/[a-zA-Z0-9_./@+-]+$ && ":${SERVICE_PATH}:" != *":$directory:"* ]]; then
+      SERVICE_PATH="$directory:${SERVICE_PATH}"
+    fi
+  fi
+done
+
 cat > "${SERVICE_DIR}/vox2ai.service" << SERVICEEOF
 [Unit]
 Description=vox2ai backend service
@@ -40,6 +52,7 @@ Restart=on-failure
 RestartSec=2
 Environment=PYTHONUNBUFFERED=1
 Environment=VOX2AI_SERVICE=1
+Environment="PATH=${SERVICE_PATH}:%h/.local/bin"
 
 [Install]
 WantedBy=default.target

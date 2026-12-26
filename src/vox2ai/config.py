@@ -20,7 +20,9 @@ from vox2ai.errors import ConfigError
 
 _APP_NAME = "vox2ai"
 
-ProviderId = Literal["openai", "openrouter", "ollama", "lmstudio", "custom"]
+ProviderId = Literal[
+    "openai", "openrouter", "ollama", "lmstudio", "custom", "codex", "claude", "opencode", "gemini"
+]
 ApprovalPolicy = Literal["ask", "safe_only"]
 
 DEFAULT_BLOCKED_PATTERNS: list[str] = [
@@ -91,6 +93,7 @@ class LLMConfig(BaseModel):
 
 
 class VoiceConfig(BaseModel):
+    mode: Literal["local", "gemini_live", "openai_realtime"] = "local"
     whisper_model: str = "small"
     language: str = "auto"
     input_device: str = ""
@@ -181,7 +184,17 @@ def _infer_provider(raw_provider: str, base_url: str) -> ProviderId:
     if url and "api.openai.com" not in url:
         return "custom"
     p = raw_provider.strip().lower()
-    if p in ("openai", "openrouter", "ollama", "lmstudio", "custom"):
+    if p in (
+        "openai",
+        "openrouter",
+        "ollama",
+        "lmstudio",
+        "custom",
+        "codex",
+        "claude",
+        "opencode",
+        "gemini",
+    ):
         return p  # type: ignore[return-value]
     return "openai"
 
@@ -241,7 +254,15 @@ def _auto_detect_llm(config: AppConfig, *, probe_local: bool = True) -> AppConfi
     from vox2ai.providers import probe_ollama_model, resolve_api_key
 
     # Keep user's explicit credentials or local provider choice.
-    if config.llm.provider in ("ollama", "lmstudio"):
+    if config.llm.provider in (
+        "ollama",
+        "lmstudio",
+        "codex",
+        "custom",
+        "claude",
+        "opencode",
+        "gemini",
+    ):
         return config
     if resolve_api_key(config.llm):
         return config
@@ -258,6 +279,19 @@ def _auto_detect_llm(config: AppConfig, *, probe_local: bool = True) -> AppConfi
         config.llm.base_url = ""
         if config.llm.model in ("", "gpt-4.1-mini"):
             config.llm.model = "openai/gpt-4.1-mini"
+        return config
+
+    # Do not override an explicitly selected endpoint or non-default model.
+    if config.llm.base_url or config.llm.provider != "openai":
+        return config
+    if config.llm.model not in ("", "gpt-4.1-mini"):
+        return config
+
+    from vox2ai.accounts import probe_account
+
+    if probe_account():
+        config.llm.provider = "codex"
+        config.llm.model = ""
         return config
 
     # Optionally detect a running local Ollama instance with at least one pulled model.
@@ -298,5 +332,7 @@ def save_config(config: AppConfig) -> Path:
     path = config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = config.model_dump(mode="python")
+    path.touch(mode=0o600, exist_ok=True)
+    path.chmod(0o600)
     path.write_text(tomli_w.dumps(payload))
     return path

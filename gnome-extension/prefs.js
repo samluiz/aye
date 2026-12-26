@@ -3,12 +3,16 @@
 
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
-import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
-import Soup from 'gi://Soup';
+import {Connection} from './lib/connection.js';
 import {ExtensionPreferences, gettext as _} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
+const VOICE_MODES = ['local', 'gemini_live', 'openai_realtime'];
 const PROVIDERS = [
+    {id: 'gemini', label: 'Gemini (Antigravity)', defaultModel: ''},
+    {id: 'claude', label: 'Claude Code', defaultModel: ''},
+    {id: 'opencode', label: 'OpenCode Go', defaultModel: ''},
+    {id: 'codex', label: 'ChatGPT (Codex CLI)', defaultModel: ''},
     {id: 'openai', label: 'OpenAI', defaultModel: 'gpt-4.1-mini'},
     {id: 'openrouter', label: 'OpenRouter', defaultModel: 'openai/gpt-4.1-mini'},
     {id: 'ollama', label: 'Ollama (Local)', defaultModel: 'llama3.2'},
@@ -52,16 +56,6 @@ function runSystemctl(args) {
     });
 }
 
-function decodeWs(data) {
-    if (typeof data === 'string')
-        return data;
-    if (data instanceof Uint8Array)
-        return new TextDecoder().decode(data);
-    if (data && typeof data.get_data === 'function')
-        return new TextDecoder().decode(data.get_data());
-    return String(data ?? '');
-}
-
 export default class Vox2aiPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
@@ -70,27 +64,19 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
         const page = new Adw.PreferencesPage({title: _('vox2ai'), icon_name: 'preferences-system-symbolic'});
         window.add(page);
 
-        let ws = null;
-        let session = null;
+        let connection = null;
         let devices = [{id: '', label: 'Automatic (Default)'}];
         let micTesting = false;
         let syncing = false;
 
         const send = (payload) => {
-            if (!ws)
-                return false;
-            try {
-                ws.send_text(JSON.stringify(payload));
-                return true;
-            } catch (_e) {
-                return false;
-            }
+            return connection?.send(payload) ?? false;
         };
 
         // ── 1. AI Provider ────────────────────────────────────
         const aiGroup = new Adw.PreferencesGroup({
             title: _('AI Provider'),
-            description: _('Stored in ~/.config/vox2ai/config.toml'),
+            description: _('Sign in using codex login, agy login, claude auth login or OpenCode /connect. Gemini, Claude and OpenCode Go support text chat only. Leave Model blank for automatic selection.'),
         });
         page.add(aiGroup);
 
@@ -107,6 +93,8 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
         aiGroup.add(apiKeyRow);
 
         const baseUrlRow = new Adw.EntryRow({title: _('Base URL (optional)')});
+        modelRow.visible = false;
+        apiKeyRow.visible = false;
         baseUrlRow.visible = false;
         aiGroup.add(baseUrlRow);
 
@@ -126,9 +114,12 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
         providerRow.connect('notify::selected', () => {
             const p = selectedProvider();
             baseUrlRow.visible = p.id === 'custom';
-            apiKeyRow.visible = p.id !== 'ollama' && p.id !== 'lmstudio';
+            apiKeyRow.visible = !['codex', 'gemini', 'claude', 'opencode', 'ollama', 'lmstudio'].includes(p.id);
+            modelRow.visible = p.id !== 'codex';
             if (!syncing)
                 modelRow.set_text(p.defaultModel);
+            if (!syncing)
+                apiKeyRow.set_text('');
         });
 
         testBtn.connect('clicked', () => {
@@ -138,9 +129,9 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
                 type: 'test_provider',
                 llm: {
                     provider: p.id,
-                    model: modelRow.get_text().trim(),
-                    base_url: baseUrlRow.get_text().trim(),
-                    api_key: apiKeyRow.get_text().trim(),
+                    model: p.id === 'codex' ? '' : modelRow.get_text().trim(),
+                    base_url: p.id === 'custom' ? baseUrlRow.get_text().trim() : '',
+                    api_key: apiKeyRow.visible ? apiKeyRow.get_text().trim() : '',
                 },
             });
         });
@@ -149,11 +140,11 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
             const p = selectedProvider();
             const llm = {
                 provider: p.id,
-                model: modelRow.get_text().trim() || p.defaultModel,
+                model: p.id === 'codex' ? '' : modelRow.get_text().trim() || p.defaultModel,
                 base_url: p.id === 'custom' ? baseUrlRow.get_text().trim() : '',
             };
             const key = apiKeyRow.get_text().trim();
-            if (key)
+            if (key && apiKeyRow.visible)
                 llm.api_key = key;
             if (send({type: 'update_settings', patch: {llm}})) {
                 apiKeyRow.set_text('');
@@ -164,6 +155,12 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
         // ── 2. Voice & Microphone ─────────────────────────────
         const voiceGroup = new Adw.PreferencesGroup({title: _('Voice')});
         page.add(voiceGroup);
+        const modeRow = new Adw.ComboRow({
+            title: _('Handsfree voice'),
+            subtitle: _('Live modes send microphone audio to the selected provider and require API access.'),
+            model: Gtk.StringList.new(['Local speech', 'Gemini Live', 'OpenAI Realtime']),
+        });
+        voiceGroup.add(modeRow);
 
         const micRow = new Adw.ComboRow({
             title: _('Microphone'),
@@ -210,6 +207,7 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
                 type: 'update_settings',
                 patch: {
                     voice: {
+                        mode: VOICE_MODES[modeRow.selected] || 'local',
                         input_device: dev.id,
                         whisper_model: WHISPER_MODELS[whisperRow.selected] || 'small',
                         language: lang.id,
@@ -219,6 +217,7 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
             });
         };
 
+        modeRow.connect('notify::selected', saveVoice);
         micRow.connect('notify::selected', saveVoice);
         whisperRow.connect('notify::selected', saveVoice);
         langRow.connect('notify::selected', saveVoice);
@@ -266,6 +265,10 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
         });
         settings.bind('shortcut-enabled', shortcutRow, 'active', Gio.SettingsBindFlags.DEFAULT);
         desktopGroup.add(shortcutRow);
+        desktopGroup.add(new Adw.ActionRow({
+            title: _('Emergency stop: Ctrl+Shift+Esc'),
+            subtitle: _('Ends voice, cancels the task, and turns off desktop access. Always available while the extension is enabled.'),
+        }));
 
         const soundRow = new Adw.SwitchRow({title: _('Sound Feedback')});
         settings.bind('sound-feedback', soundRow, 'active', Gio.SettingsBindFlags.DEFAULT);
@@ -298,10 +301,11 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
                 modelRow.set_text(cfg.llm?.model || '');
                 baseUrlRow.set_text(cfg.llm?.base_url || '');
                 baseUrlRow.visible = cfg.llm?.provider === 'custom';
-                apiKeyRow.visible = cfg.llm?.provider !== 'ollama' && cfg.llm?.provider !== 'lmstudio';
+                apiKeyRow.visible = !['codex', 'gemini', 'claude', 'opencode', 'ollama', 'lmstudio'].includes(cfg.llm?.provider);
+                modelRow.visible = cfg.llm?.provider !== 'codex';
                 aiStatusRow.set_subtitle(
                     cfg.needs_setup
-                        ? _('Not configured — paste an API key or pick Ollama')
+                        ? _('Finish provider setup; for ChatGPT, run “codex login”')
                         : cfg.llm?.api_key_configured
                             ? `Configured (${cfg.llm.api_key_preview || 'key set'})`
                             : `Ready (${cfg.llm?.provider})`,
@@ -320,6 +324,7 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
                 const lIdx = LANGUAGES.findIndex(l => l.id === (cfg.voice?.language || 'auto'));
                 langRow.set_selected(lIdx >= 0 ? lIdx : 0);
 
+                modeRow.set_selected(Math.max(0, VOICE_MODES.indexOf(cfg.voice?.mode)));
                 autoStopRow.set_active(cfg.voice?.auto_finish !== false);
 
                 const aIdx = APPROVAL_MODES.findIndex(m => m.id === (cfg.safety?.command_approval || 'ask'));
@@ -330,37 +335,34 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
         };
 
         const connectWs = () => {
-            if (ws) {
-                try { ws.close(1000, ''); } catch (_e) {}
-                ws = null;
-            }
-            const port = settings.get_int('backend-port') || 8765;
-            session = new Soup.Session();
-            const uri = GLib.uri_parse(`ws://127.0.0.1:${port}`, GLib.UriFlags.NONE);
-            const msg = new Soup.Message({method: 'GET', uri});
-            session.websocket_connect_async(msg, null, null, GLib.PRIORITY_DEFAULT, null, (_src, res) => {
-                try {
-                    ws = session.websocket_connect_finish(res);
-                    serviceRow.set_subtitle(_('Running'));
-                    ws.connect('message', (_sock, type, data) => {
-                        if (type !== Soup.WebsocketDataType.TEXT)
-                            return;
-                        try {
-                            const ev = JSON.parse(decodeWs(data));
-                            if (ev.type === 'settings')
-                                applySettingsEvent(ev);
-                            else if (ev.type === 'provider_test_result')
-                                aiStatusRow.set_subtitle(ev.message || (ev.ok ? 'Connected' : 'Failed'));
-                            else if (ev.type === 'audio_test_level' && micTesting)
-                                levelBar.set_value(Math.min(1, (ev.rms || 0) * 14));
-                        } catch (_e) {}
-                    });
-                    send({type: 'get_settings'});
-                } catch (_e) {
-                    serviceRow.set_subtitle(_('Backend offline — click Restart'));
-                    aiStatusRow.set_subtitle(_('Start backend service to edit settings'));
+            connection?.disconnect();
+            connection = new Connection("127.0.0.1", settings.get_int("backend-port") || 8765);
+            connection.onEvent((type, event) => {
+                if (type === "state") {
+                    const connected = event === "connected";
+                    testBtn.sensitive = connected;
+                    saveAiBtn.sensitive = connected;
+                    micTestBtn.sensitive = connected;
+                    serviceRow.set_subtitle(connected ? _("Running") : _("Connecting to backend…"));
+                    if (connected)
+                        send({type: "get_settings"});
+                    else {
+                        micTesting = false;
+                        micTestBtn.set_label(_("Test Mic"));
+                        levelBar.set_value(0);
+                    }
+                    return;
                 }
+                if (event.type === "settings")
+                    applySettingsEvent(event);
+                else if (event.type === "provider_test_result")
+                    aiStatusRow.set_subtitle(event.message || (event.ok ? _("Connected") : _("Failed")));
+                else if (event.type === "audio_test_level" && micTesting)
+                    levelBar.set_value(Math.min(1, (event.rms || 0) * 14));
+                else if (event.type === "error")
+                    aiStatusRow.set_subtitle(event.message || _("Request failed"));
             });
+            connection.connect();
         };
 
         connectWs();
@@ -368,10 +370,8 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
         window.connect('close-request', () => {
             if (micTesting)
                 send({type: 'stop_audio_test'});
-            if (ws) {
-                try { ws.close(1000, ''); } catch (_e) {}
-                ws = null;
-            }
+            connection?.disconnect();
+            connection = null;
             return false;
         });
     }

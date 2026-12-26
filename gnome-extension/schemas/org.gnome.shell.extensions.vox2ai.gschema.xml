@@ -15,6 +15,12 @@
       <description>Global keyboard shortcut to activate vox2ai.</description>
     </key>
 
+    <key name="emergency-stop-shortcut" type="as">
+      <default><![CDATA[["<Control><Shift>Escape"]]]></default>
+      <summary>Stop vox2ai immediately</summary>
+      <description>Cancel the current task, end voice, and revoke desktop access.</description>
+    </key>
+
     <key name="backend-port" type="i">
       <default>8765</default>
       <summary>Backend WebSocket port</summary>

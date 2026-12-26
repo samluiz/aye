@@ -32,19 +32,25 @@ export const Connection = class Connection {
     }
 
     connect() {
-        if (this._state === 'connecting' || this._state === 'connected')
+        if (this._disposed || this._state === 'connecting' || this._state === 'connected')
             return;
 
         this._setState('connecting');
-        this._reconnectAttempts = 0;
-
         try {
-            this._session = new Soup.Session();
+            const tokenPath = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'vox2ai', 'token']);
+            const [ok, bytes] = GLib.file_get_contents(tokenPath);
+            const token = ok ? new TextDecoder().decode(bytes).trim() : '';
+            if (!token)
+                throw new Error('Waiting for backend authentication');
+            this._session?.abort();
+            this._session = new Soup.Session({timeout: 10});
+            const session = this._session;
             const uri = GLib.uri_parse(
                 `ws://${this._host}:${this._port}`,
                 GLib.UriFlags.NONE
             );
             const msg = new Soup.Message({method: 'GET', uri});
+            msg.get_request_headers().replace('Authorization', `Bearer ${token}`);
 
             this._session.websocket_connect_async(
                 msg,
@@ -54,13 +60,18 @@ export const Connection = class Connection {
                 null,               // cancellable
                 (source, result) => {
                     try {
-                        this._ws = this._session.websocket_connect_finish(result);
+                        const ws = source.websocket_connect_finish(result);
+                        if (this._disposed || this._session !== session) {
+                            ws.close(1000, '');
+                            return;
+                        }
+                        this._ws = ws;
                         this._setState('connected');
                         this._reconnectAttempts = 0;
 
                         this._ws.connect('message', (ws, type, data) => {
                             try {
-                                if (type !== Soup.WebsocketDataType.TEXT)
+                                if (this._disposed || this._ws !== ws || type !== Soup.WebsocketDataType.TEXT)
                                     return;
 
                                 const text = decodeWebSocketText(data).trim();
@@ -74,10 +85,15 @@ export const Connection = class Connection {
                         });
 
                         this._ws.connect('closed', () => {
+                            if (this._ws !== ws)
+                                return;
+                            this._ws = null;
                             this._setState('disconnected');
                             this._scheduleReconnect();
                         });
                     } catch (e) {
+                        if (this._disposed || this._session !== session)
+                            return;
                         log(`[vox2ai] connection failed: ${e}`);
                         this._setState('disconnected');
                         this._scheduleReconnect();
@@ -101,12 +117,14 @@ export const Connection = class Connection {
             try { this._ws.close(1000, ''); } catch (e) {}
             this._ws = null;
         }
+        this._session?.abort();
         this._session = null;
+        this._listeners.clear();
         this._setState('disconnected');
     }
 
     send(data) {
-        if (!this._ws)
+        if (this._state !== 'connected' || !this._ws)
             return false;
         try {
             this._ws.send_text(JSON.stringify(data));
@@ -118,7 +136,7 @@ export const Connection = class Connection {
     }
 
     _scheduleReconnect() {
-        if (this._disposed || this._reconnectAttempts >= 10)
+        if (this._disposed || this._reconnectTimer)
             return;
 
         this._reconnectAttempts++;

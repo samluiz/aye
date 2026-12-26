@@ -34,6 +34,11 @@ export default class Vox2aiExtension extends Extension {
             Main.panel.addToStatusArea('vox2ai', this._indicator, 1, 'right');
 
             this._controller.startBackend();
+            Main.wm.addKeybinding(
+                'emergency-stop-shortcut', this._settings,
+                Meta.KeyBindingFlags.IGNORE_AUTOREPEAT, Shell.ActionMode.ALL,
+                () => this._controller?.cancel(),
+            );
             this._syncKeybinding();
 
             this._shortcutSignalId = this._settings.connect(
@@ -73,6 +78,10 @@ export default class Vox2aiExtension extends Extension {
             return;
 
         const status = this._controller.state.status;
+        if (status === State.SPEAKING) {
+            this._controller.interrupt();
+            return;
+        }
         if (status === State.LISTENING) {
             this._controller.stopRecording();
             return;
@@ -90,6 +99,7 @@ export default class Vox2aiExtension extends Extension {
     }
 
     disable() {
+        Main.wm.removeKeybinding('emergency-stop-shortcut');
         if (this._shortcutSignalId && this._settings) {
             this._settings.disconnect(this._shortcutSignalId);
             this._shortcutSignalId = null;

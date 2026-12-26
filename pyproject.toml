@@ -32,7 +32,7 @@ dependencies = [
     "soundfile>=0.12",
     "faster-whisper>=1.0",
     "numpy>=1.24",
-    "websockets>=13.0",
+    "websockets>=14.0",
     "dbus-next>=0.2",
 ]
 

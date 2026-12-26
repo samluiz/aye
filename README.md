@@ -48,25 +48,60 @@ cd vox2ai
 
 > `wl-clipboard` (or `xclip` on X11) enables the clipboard tool; `tesseract` provides OCR fallback for non-vision models.
 
-## First Run (Zero-Config)
+## Connect an account
 
-You don't need to edit config files to get started:
+**ChatGPT** works through a recent Codex CLI that supports isolated dynamic tools.
+If you already use Codex with ChatGPT, vox2ai can detect your login. Otherwise
+install the [Codex CLI](https://developers.openai.com/codex/cli/) and run
+`codex login`. Choose **ChatGPT** in Quick Setup or Preferences. Leave the model
+blank to use the account default. Codex manages the login. The connection test
+checks local sign-in and CLI compatibility only.
 
-- If `OPENAI_API_KEY` or `OPENROUTER_API_KEY` is set in your environment, `vox2ai` picks it up automatically.
-- If **Ollama** is running locally (`localhost:11434`), `vox2ai` auto-detects your first model.
-- Otherwise, click the panel dot (or press `Ctrl+Space`) and paste an API key — or select Ollama — in the inline **Quick Setup** card.
+An existing configured provider takes precedence. On a fresh install, vox2ai
+checks OpenAI and OpenRouter environment keys, the Codex login, then local
+Ollama. Preferences also supports LM Studio and custom OpenAI-compatible
+endpoints. Use a separate key for each endpoint. If you installed Codex through
+a Node version manager after installing vox2ai, rerun the installer from a
+terminal where `codex login status` works.
 
-## What It Does (Deliberately Minimal)
+## Talk to vox2ai
 
-- **One unified assistant**: Q&A, follow-up chat, and PC actions in one flow — no modes to juggle.
-- **Voice or text**: Press `Ctrl+Space` to speak with live waveform and silence auto-send, or type directly.
-- **5 core PC tools** via native LLM tool calling:
-  - `run_command` — shell commands (`git`, `systemctl`, system checks, etc.) gated by safety rules
-  - `read_file` / `write_file` — inspect or edit files (writes always ask for approval)
-  - `clipboard` — read/write the system clipboard (`wl-clipboard` / `xclip`)
-  - `open_target` — open URLs, files, or folders (`xdg-open`)
-- **Explicit safety**: Destructive commands are always blocked; mutating actions pause and show an inline **Approve / Deny** card before running.
-- **Ask about screen**: Click the camera icon to attach a screenshot (uses vision if supported, falls back to `tesseract` OCR).
+- Click the panel dot to type. Press **Ctrl+Space** for one dictated message.
+- Choose **Handsfree** to listen, send after a pause, speak the reply and listen
+  again. Press **Ctrl+Space** during playback to interrupt and speak again.
+  The microphone closes during playback. Choose **Stop** to end the conversation.
+- Install `espeak-ng` for local spoken replies. For a more natural voice, install
+  Piper and `paplay` or `aplay`, put the matching `.onnx.json` next to the voice,
+  and set `VOX2AI_PIPER_MODEL` to the absolute `.onnx` path in the user service
+  environment. Restart the backend after changing it.
+
+Whisper downloads its model on first use and transcribes locally. Your selected
+AI provider receives the transcript. Speech synthesis runs locally after the full
+reply arrives. No separate cloud speech account is required.
+
+## Work with your desktop
+
+Attach one screenshot with the camera button to ask about it. A vision model
+receives the image. With vision disabled, Tesseract provides text instead.
+
+For interactive control, enable **Desktop** before sending a request. Try
+“Show me the open app and click its search button.” Review each screen capture,
+click, scroll, typing action or shortcut. Select one monitor when GNOME asks.
+Each input needs a fresh capture and permission. The selected provider receives
+the captured screen, so hide private information first. **Keyboard input goes
+to the focused window**, which may be on another monitor.
+
+Desktop control requires a vision model with tool support, the GNOME RemoteDesktop
+and ScreenCast portals, PipeWire, GStreamer tools and the `pipewiresrc`,
+`videoconvert`, `pngenc` and `fdsink` plugins. Control ends after the request.
+**Ctrl+Shift+Esc** or **Stop** cancels the session and revokes desktop access.
+Already executed actions and launched commands may continue.
+
+The assistant can also inspect files, write files, use the clipboard, open
+targets and run commands. Review approvals carefully. The default command
+policy asks before execution. Requests with screen context require approval
+for every tool. The loopback WebSocket requires a per-launch token from
+`$XDG_RUNTIME_DIR/vox2ai/token`. Update the extension and backend together.
 
 ## Configuration
 
@@ -74,7 +109,7 @@ Single source of truth at `~/.config/vox2ai/config.toml` (also editable via GNOM
 
 ```toml
 [llm]
-provider = "openai"       # openai | openrouter | ollama | lmstudio | custom
+provider = "openai"       # codex | openai | openrouter | ollama | lmstudio | custom
 model = "gpt-4.1-mini"
 base_url = ""             # optional override for custom endpoints
 api_key = ""              # or use OPENAI_API_KEY / OPENROUTER_API_KEY
@@ -138,3 +173,9 @@ ruff format --check .
 mypy src
 pytest
 ```
+
+For an optional integration test, run `./scripts/test_headless_gnome.sh` from
+a checkout outside `/tmp`. It requires Bubblewrap, D-Bus and GNOME Shell with
+headless Wayland support. It opens the extension in a private virtual display
+and checks streamed text against a local test provider with external networking
+disabled. It uses no account, microphone or real desktop input.

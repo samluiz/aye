@@ -9,13 +9,16 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+from vox2ai import accounts, subscriptions
 from vox2ai.agent.prompt import build_system_prompt
 from vox2ai.agent.sanitizer import sanitize_answer
 from vox2ai.agent.tool_registry import ToolRegistry
 from vox2ai.agent.tools_base import RiskLevel, Tool
 from vox2ai.commands import CommandRisk, classify_command_risk, is_blocked, requires_approval
 from vox2ai.config import SafetyConfig
+from vox2ai.desktop_control import DESKTOP_TOOLS, DesktopControl
 from vox2ai.llm import LLMClient, ToolCall
+from vox2ai.providers import SUBSCRIPTIONS
 
 log = logging.getLogger(__name__)
 
@@ -43,11 +46,17 @@ class AgentLoop:
         tool_registry: ToolRegistry,
         safety: SafetyConfig,
         *,
+        desktop: DesktopControl | None = None,
+        screen_context: bool = False,
+        on_delta: Callable[[str], None] | None = None,
         max_iterations: int = DEFAULT_MAX_ITERATIONS,
         on_tool_start: Callable[[str, str], None] | None = None,
         on_tool_finish: Callable[[str, bool, str, str], None] | None = None,
         request_approval: ApprovalCallback | None = None,
     ) -> None:
+        self._desktop = desktop
+        self._screen_context = screen_context or desktop is not None
+        self._on_delta = on_delta or (lambda _: None)
         self._llm = llm_client
         self._registry = tool_registry
         self._safety = safety
@@ -64,22 +73,51 @@ class AgentLoop:
         self,
         user_prompt: str,
         history: list[dict[str, str]] | None = None,
+        image: str | None = None,
     ) -> str:
         """Run until the model answers directly or reaches *max_iterations*."""
+        self._screen_context |= bool(image)
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": build_system_prompt(self._safety.working_directory)},
         ]
         if history:
             messages.extend(history)
-        messages.append({"role": "user", "content": user_prompt})
+        messages.append(
+            {
+                "role": "user",
+                "content": user_prompt
+                if not image
+                else [
+                    {"type": "text", "text": user_prompt},
+                    {"type": "image_url", "image_url": {"url": image}},
+                ],
+            }
+        )
 
+        if self._llm.config.provider in SUBSCRIPTIONS:
+            answer = await subscriptions.run_subscription(
+                self._llm.config, messages[1:], self._on_delta
+            )
+            return sanitize_answer(answer) or "Done."
         tools = self._registry.openai_schemas()
+
+        if self._desktop:
+            tools.extend(DESKTOP_TOOLS)
+            messages[0]["content"] += (
+                "\nUse screen before every desktop input and verify the result with screen. "
+                "Never infer coordinates from a user attachment. Stop if permission is denied."
+            )
+        if self._llm.config.provider == "codex":
+            answer = await accounts.run_account(
+                self._llm.config, messages, tools, self._handle_tool_call, self._on_delta
+            )
+            return sanitize_answer(answer) or "Done."
 
         for _step in range(self._max_iterations):
             if self._cancelled:
                 return "Cancelled."
 
-            response = await asyncio.to_thread(self._llm.chat, messages, tools)
+            response = await self._llm.stream(messages, tools, self._on_delta)
             if self._cancelled:
                 return "Cancelled."
 
@@ -105,10 +143,14 @@ class AgentLoop:
                 }
             )
 
+            frame = None
             for tc in response.tool_calls:
                 if self._cancelled:
                     return "Cancelled."
                 tool_text = await self._handle_tool_call(tc)
+                if tc.name == "screen" and tool_text.startswith("data:image/png;base64,"):
+                    frame = tool_text
+                    tool_text = "Screen captured. Image follows."
                 messages.append(
                     {
                         "role": "tool",
@@ -117,9 +159,44 @@ class AgentLoop:
                     }
                 )
 
+            if frame:
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": [{"type": "image_url", "image_url": {"url": frame}}],
+                    }
+                )
+
         return "Reached maximum tool steps without a final answer."
 
     async def _handle_tool_call(self, tc: ToolCall) -> str:
+        if self._cancelled:
+            return "Cancelled."
+        if self._desktop and tc.name in {"screen", "keyboard", "mouse"}:
+            summary = (
+                "Share the selected monitor with your AI provider"
+                if tc.name == "screen"
+                else f"{tc.name} {json.dumps(tc.arguments)}"
+            )
+            req = ApprovalRequest(
+                tc.name,
+                summary,
+                summary,
+                "high",
+                "Allow this one desktop action? Check the target and current window.",
+            )
+            if (
+                not self._request_approval
+                or not await self._request_approval(req)
+                or self._cancelled
+            ):
+                self.cancel()
+                return "Desktop action declined. Stop."
+            self._emit_tool_start(tc.name, summary)
+            output = await self._desktop.execute(tc.name, tc.arguments)
+            ok = output.startswith(("data:image/png;base64,", "Desktop step completed"))
+            self._emit_tool_finish(tc.name, ok, summary, "" if ok else output)
+            return output
         tool = self._registry.get(tc.name)
         if tool is None:
             return f"Error: unknown tool '{tc.name}'."
@@ -157,6 +234,8 @@ class AgentLoop:
         return result.to_message_text()
 
     def _needs_approval(self, tool: Tool, args: dict[str, Any]) -> bool:
+        if self._screen_context or (tool.name == "clipboard" and args.get("action") == "write"):
+            return True
         if tool.name == "run_command":
             cmd = str(args.get("command", "")).strip()
             return requires_approval(cmd, self._safety)
@@ -190,6 +269,14 @@ class AgentLoop:
                 command=f"write_file {path}",
                 risk="medium",
                 detail=f"Writes {len(content)} characters to {path}",
+            )
+        if tool.name in {"clipboard", "read_file"}:
+            return ApprovalRequest(
+                tool.name,
+                summary,
+                summary,
+                "medium",
+                "Allow this action? Read results are shared with your AI provider.",
             )
         target = str(args.get("target", ""))
         return ApprovalRequest(

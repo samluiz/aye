@@ -8,6 +8,7 @@ export const State = Object.freeze({
     TRANSCRIBING: 'transcribing',
     THINKING: 'thinking',
     ANSWERING: 'answering',
+    SPEAKING: 'speaking',
     APPROVAL_REQUIRED: 'approval_required',
     ERROR: 'error',
 });

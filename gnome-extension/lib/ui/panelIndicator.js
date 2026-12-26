@@ -58,11 +58,13 @@ export const PanelIndicator = class PanelIndicator extends PanelMenu.Button {
 
     _syncDot(state) {
         const s = state.status;
+        this.accessible_name = `vox2ai — ${s}${state.voice ? ', voice on' : ''}${state.desktop ? ', desktop access on' : ''}`;
         if (s === State.LISTENING)
             this._dot.style_class = 'system-status-icon vox2ai-panel-icon vox2ai-panel-icon-recording';
         else if (s === State.ERROR || s === State.DISCONNECTED)
             this._dot.style_class = 'system-status-icon vox2ai-panel-icon vox2ai-panel-icon-error';
-        else if (s === State.BACKEND_STARTING || s === State.THINKING || s === State.APPROVAL_REQUIRED)
+        else if (state.voice || state.desktop || s === State.BACKEND_STARTING ||
+            s === State.THINKING || s === State.ANSWERING || s === State.SPEAKING || s === State.APPROVAL_REQUIRED)
             this._dot.style_class = 'system-status-icon vox2ai-panel-icon vox2ai-panel-icon-pending';
         else
             this._dot.style_class = 'system-status-icon vox2ai-panel-icon vox2ai-panel-icon-idle';

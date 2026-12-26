@@ -55,7 +55,7 @@ export class ScrollableAnswerArea {
 
     isAtBottom(threshold = 4) {
         try {
-            const adjustment = this._scrollView.get_vscroll_bar()?.get_adjustment();
+            const adjustment = this._scrollView.vadjustment ?? this._scrollView.get_vscroll_bar?.()?.get_adjustment();
             if (!adjustment)
                 return true;
             return adjustment.get_value() + adjustment.get_page_size() >=
@@ -81,7 +81,7 @@ export class ScrollableAnswerArea {
 
     _scrollToBottomNow() {
         try {
-            const adjustment = this._scrollView.get_vscroll_bar()?.get_adjustment();
+            const adjustment = this._scrollView.vadjustment ?? this._scrollView.get_vscroll_bar?.()?.get_adjustment();
             if (!adjustment)
                 return;
             adjustment.set_value(Math.max(0, adjustment.get_upper() - adjustment.get_page_size()));

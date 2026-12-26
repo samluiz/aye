@@ -45,8 +45,10 @@ class StreamingRecorder:
         min_duration_seconds: float = 0.5,
         min_rms: float = 0.003,
         input_device: str = "",
+        prefix: bytes = b"",
         on_audio_level: Callable[[AudioLevel], None] | None = None,
     ) -> None:
+        self._prefix = prefix
         self._sample_rate = sample_rate
         self._min_duration = min_duration_seconds
         self._min_rms = min_rms
@@ -54,6 +56,7 @@ class StreamingRecorder:
         self._on_audio_level = on_audio_level
         self._frames: list[np.ndarray] = []
         self._level_frames: list[np.ndarray] = []
+        self._level_samples = 0
         self._stream: sd.InputStream | None = None
         self._lock = threading.Lock()
 
@@ -62,7 +65,19 @@ class StreamingRecorder:
             if self._stream is not None:
                 raise AudioError("Recording session already active.")
             self._frames.clear()
+            if self._prefix:
+                # The interruption detector supplies mono float32 at 16 kHz.
+                samples = np.frombuffer(self._prefix, dtype=np.float32)
+                if self._sample_rate != 16000:
+                    samples = np.interp(
+                        np.arange(0, len(samples), 16000 / self._sample_rate),
+                        np.arange(len(samples)),
+                        samples,
+                    ).astype(np.float32)
+                self._frames.append(samples[:, None])
+                self._prefix = b""
             self._level_frames.clear()
+            self._level_samples = 0
             try:
                 self._stream = start_input_stream(
                     sample_rate=self._sample_rate,
@@ -87,9 +102,11 @@ class StreamingRecorder:
         copied = indata.copy()
         self._frames.append(copied)
         self._level_frames.append(copied)
-        if len(self._level_frames) >= 3:
+        self._level_samples += copied.shape[0]
+        if self._level_samples >= self._sample_rate // 25:
             recent = np.concatenate(self._level_frames, axis=0)
             self._level_frames.clear()
+            self._level_samples = 0
             if self._on_audio_level is not None:
                 rms_val = float(np.sqrt(np.mean(recent**2)))
                 peak_val = float(np.max(np.abs(recent)))
@@ -103,6 +120,7 @@ class StreamingRecorder:
             self._stream.close()
             self._stream = None
             frames = self._frames
+            self._frames = []
 
         if not frames:
             raise AudioError("No audio was captured during the recording.")
@@ -131,3 +149,4 @@ class StreamingRecorder:
                 self._stream = None
             self._frames.clear()
             self._level_frames.clear()
+            self._level_samples = 0

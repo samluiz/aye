@@ -18,6 +18,9 @@ export const Controller = class Controller {
         this._popupHandler = null;
         this._connection = null;
         this._toastTimer = null;
+        this._captureTimer = null;
+        this._approvalTimer = null;
+        this._approvalGeneration = 0;
 
         this.state = {
             status: State.DISCONNECTED,
@@ -31,6 +34,8 @@ export const Controller = class Controller {
             attachedScreen: null,  // {contextId, imagePath, width, height}
             waveform: new Array(MAX_WAVEFORM_BARS).fill(0),
             speaking: false,
+            voice: false,
+            desktop: false,
             error: '',
             toast: '',
         };
@@ -108,10 +113,14 @@ export const Controller = class Controller {
             });
             this._send({type: 'get_settings'});
         } else if (connState === 'disconnected') {
+            this._clearApprovalDispatch();
             this._setState({
                 connectionState: 'disconnected',
                 status: State.DISCONNECTED,
                 statusMessage: 'Backend offline',
+                voice: false,
+                desktop: false,
+                pendingApproval: null,
             });
         } else {
             this._setState({connectionState: connState});
@@ -122,10 +131,17 @@ export const Controller = class Controller {
 
     submitPrompt(text) {
         const cleaned = String(text || '').trim();
-        if (!cleaned)
-            return;
+        if (!cleaned || this.state.connectionState !== 'connected' || this.state.status !== State.IDLE)
+            return false;
 
         const screen = this.state.attachedScreen;
+        if (!this._send({
+            type: 'submit_prompt',
+            text: cleaned,
+            screen_context_id: screen ? screen.contextId : null,
+        }))
+            return false;
+        this._clearApprovalDispatch();
         const messages = [...this.state.messages, {role: 'user', text: cleaned}];
         this._setState({
             messages,
@@ -134,20 +150,32 @@ export const Controller = class Controller {
             pendingApproval: null,
         });
 
-        this._send({
-            type: 'submit_prompt',
-            text: cleaned,
-            screen_context_id: screen ? screen.contextId : null,
-        });
+        return true;
     }
 
     startRecording() {
+        this._startVoice('start_recording');
+    }
+
+    startConversation() {
+        this._startVoice('start_conversation');
+    }
+
+    _startVoice(type) {
         this._setState({
             error: '',
             waveform: new Array(MAX_WAVEFORM_BARS).fill(0),
             speaking: false,
         });
-        this._send({type: 'start_recording'});
+        this._send({type});
+    }
+
+    interrupt() {
+        this._send({type: 'interrupt'});
+    }
+
+    setDesktop(enabled) {
+        this._send({type: 'set_desktop', enabled: !!enabled});
     }
 
     stopRecording() {
@@ -155,15 +183,26 @@ export const Controller = class Controller {
     }
 
     cancel() {
+        this._clearApprovalDispatch();
+        if (this._captureTimer) {
+            GLib.source_remove(this._captureTimer);
+            this._captureTimer = null;
+        }
         this._send({type: 'cancel'});
         this._setState({
-            status: State.IDLE,
+            status: this.state.connectionState === 'connected' ? State.IDLE : State.DISCONNECTED,
             statusMessage: '',
             pendingApproval: null,
+            voice: false,
+            desktop: false,
+            speaking: false,
+            attachedScreen: null,
+            messages: this.state.messages.map(message => ({...message, streaming: false, running: false})),
         });
     }
 
     clearConversation() {
+        this.cancel();
         this._send({type: 'clear_conversation'});
         this._setState({
             messages: [],
@@ -174,10 +213,13 @@ export const Controller = class Controller {
     }
 
     captureScreen() {
+        if (this.state.connectionState !== 'connected' || this._captureTimer)
+            return;
         this._setState({error: ''});
         if (this._popupHandler)
             this._popupHandler.close();
-        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 180, () => {
+        this._captureTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 180, () => {
+            this._captureTimer = null;
             this._send({type: 'capture_screen'});
             return false;
         });
@@ -188,11 +230,36 @@ export const Controller = class Controller {
     }
 
     approveTool() {
+        if (!this.state.pendingApproval || this.state.pendingApproval.blocked)
+            return;
+        const desktopTool = ['screen', 'mouse', 'keyboard'].includes(this.state.pendingApproval.tool);
+        this._clearApprovalDispatch();
         this._setState({pendingApproval: null});
-        this._send({type: 'approve_tool'});
+        if (desktopTool) {
+            this._popupHandler?.close();
+            const generation = this._approvalGeneration;
+            this._approvalTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => {
+                if (generation !== this._approvalGeneration)
+                    return false;
+                this._approvalTimer = null;
+                this._send({type: 'approve_tool'});
+                return false;
+            });
+        } else {
+            this._send({type: 'approve_tool'});
+        }
+    }
+
+    _clearApprovalDispatch() {
+        this._approvalGeneration++;
+        if (this._approvalTimer) {
+            GLib.source_remove(this._approvalTimer);
+            this._approvalTimer = null;
+        }
     }
 
     denyTool() {
+        this._clearApprovalDispatch();
         this._setState({pendingApproval: null});
         this._send({type: 'deny_tool'});
     }
@@ -251,6 +318,12 @@ export const Controller = class Controller {
             return;
 
         switch (event.type) {
+        case 'session':
+            this._setState({
+                voice: !!event.voice,
+                desktop: !!event.desktop,
+            });
+            break;
         case 'state':
             this._handleStateEvent(event);
             break;
@@ -319,6 +392,7 @@ export const Controller = class Controller {
         }
 
         case 'tool_approval_required':
+            this._clearApprovalDispatch();
             this._setState({
                 pendingApproval: {
                     tool: event.tool,
@@ -334,16 +408,20 @@ export const Controller = class Controller {
             break;
 
         case 'answer_start': {
-            const messages = [...this.state.messages, {role: 'assistant', text: '', streaming: true}];
+            const messages = [
+                ...this.state.messages.map(message => message.streaming ? {...message, streaming: false} : message),
+                {role: 'assistant', text: '', streaming: true},
+            ];
             this._setState({messages, pendingApproval: null});
             break;
         }
 
         case 'answer_delta': {
             const messages = [...this.state.messages];
-            const last = messages[messages.length - 1];
-            if (last && last.role === 'assistant' && last.streaming) {
-                messages[messages.length - 1] = {
+            const index = messages.findLastIndex(message => message.role === 'assistant' && message.streaming);
+            const last = messages[index];
+            if (last) {
+                messages[index] = {
                     ...last,
                     text: `${last.text}${event.delta || ''}`,
                 };
@@ -353,15 +431,18 @@ export const Controller = class Controller {
         }
 
         case 'answer_done': {
+            this._clearApprovalDispatch();
             const messages = [...this.state.messages];
-            const last = messages[messages.length - 1];
-            const finalText = String(event.text || '');
-            if (last && last.role === 'assistant') {
-                messages[messages.length - 1] = {role: 'assistant', text: finalText, streaming: false};
-            } else if (finalText) {
+            const index = messages.findLastIndex(message => message.role === 'assistant' && message.streaming);
+            const last = messages[index];
+            const finalText = String(event.text ?? (last?.streaming ? last.text : ''));
+            if (index >= 0)
+                messages.splice(index, 1);
+            if (finalText) {
                 messages.push({role: 'assistant', text: finalText, streaming: false});
             }
             this._setState({messages, pendingApproval: null});
+            this._popupHandler?.open();
             this._notifications?.notify('vox2ai', finalText.slice(0, 120));
             break;
         }
@@ -394,8 +475,10 @@ export const Controller = class Controller {
             break;
 
         case 'error':
+            this._clearApprovalDispatch();
             this._sound?.playError();
             this._setState({error: String(event.message || 'Unknown error'), pendingApproval: null});
+            this._popupHandler?.open();
             break;
         }
     }
@@ -418,6 +501,12 @@ export const Controller = class Controller {
     }
 
     destroy() {
+        this._clearApprovalDispatch();
+        this._send({type: 'cancel'});
+        if (this._captureTimer) {
+            GLib.source_remove(this._captureTimer);
+            this._captureTimer = null;
+        }
         if (this._toastTimer) {
             GLib.source_remove(this._toastTimer);
             this._toastTimer = null;
