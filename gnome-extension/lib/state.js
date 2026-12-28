@@ -1,4 +1,4 @@
-// Minimal state enum for vox2ai GNOME extension
+// Minimal state enum for Aye GNOME extension
 
 export const State = Object.freeze({
     DISCONNECTED: 'disconnected',

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-UUID="vox2ai@samluiz.com"
+UUID="aye@samluiz.com"
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/gnome-extension"
 DEST="$HOME/.local/share/gnome-shell/extensions/$UUID"
 
-echo "[vox2ai] Installing GNOME Shell extension..."
+echo "[aye] Installing GNOME Shell extension..."
 echo "  Source: $SRC"
 echo "  Destination: $DEST"
 
@@ -17,20 +17,20 @@ if [ -d "$DEST/schemas" ] && command -v glib-compile-schemas >/dev/null 2>&1; th
   glib-compile-schemas "$DEST/schemas"
   # Also install schema globally for gsettings CLI
   mkdir -p "$HOME/.local/share/glib-2.0/schemas"
-  cp -f "$DEST/schemas/org.gnome.shell.extensions.vox2ai.gschema.xml" \
+  cp -f "$DEST/schemas/org.gnome.shell.extensions.aye.gschema.xml" \
         "$HOME/.local/share/glib-2.0/schemas/"
   glib-compile-schemas "$HOME/.local/share/glib-2.0/schemas/" 2>/dev/null || true
 fi
 
 echo ""
-echo "[vox2ai] Checking for known problematic patterns..."
+echo "[aye] Checking for known problematic patterns..."
 if grep -r "add_actor" "$DEST" 2>/dev/null; then
-  echo "[vox2ai] WARNING: add_actor usage found in installed files!"
+  echo "[aye] WARNING: add_actor usage found in installed files!"
   exit 1
 else
-  echo "[vox2ai] OK: No add_actor usage found."
+  echo "[aye] OK: No add_actor usage found."
 fi
 
 echo ""
-echo "[vox2ai] GNOME Wayland requires logout/login to clear cached extension modules."
-echo "[vox2ai] Run after login: gnome-extensions info $UUID"
+echo "[aye] GNOME Wayland requires logout/login to clear cached extension modules."
+echo "[aye] Run after login: gnome-extensions info $UUID"

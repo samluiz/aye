@@ -31,9 +31,9 @@ export const SoundFeedback = class SoundFeedback {
         try {
             const player = global.display?.get_sound_player?.();
             if (player)
-                player.play_from_theme(themeName, 'vox2ai', null);
+                player.play_from_theme(themeName, 'aye', null);
         } catch (e) {
-            log(`[vox2ai] sound feedback unavailable: ${e}`);
+            log(`[aye] sound feedback unavailable: ${e}`);
         }
     }
 };

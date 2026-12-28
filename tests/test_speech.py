@@ -8,9 +8,9 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-from vox2ai import speech
-from vox2ai.errors import AudioError
-from vox2ai.recorder import StreamingRecorder
+from aye import speech
+from aye.errors import AudioError
+from aye.recorder import StreamingRecorder
 
 _real_run = speech._run
 _real_synthesize = speech._synthesize
@@ -182,14 +182,14 @@ async def test_command_failure():
 
 async def test_missing_executable():
     with pytest.raises(AudioError, match="Could not run"):
-        await _real_run("/nonexistent/vox2ai-speech-test")
+        await _real_run("/nonexistent/aye-speech-test")
 
 
 async def test_import_does_not_load_whisper_or_audio():
     await _real_run(
         sys.executable,
         "-c",
-        "import sys; import vox2ai.speech; import vox2ai.stt; "
+        "import sys; import aye.speech; import aye.stt; "
         "assert 'faster_whisper' not in sys.modules; "
         "assert 'sounddevice' not in sys.modules",
     )

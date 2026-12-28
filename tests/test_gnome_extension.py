@@ -16,7 +16,7 @@ EXT_DIR = ROOT / "gnome-extension"
 
 
 def test_gschema_minimal_and_shortcut_enabled_by_default() -> None:
-    schema_xml = EXT_DIR / "schemas" / "org.gnome.shell.extensions.vox2ai.gschema.xml"
+    schema_xml = EXT_DIR / "schemas" / "org.gnome.shell.extensions.aye.gschema.xml"
     tree = ET.parse(schema_xml)
     keys = {el.attrib["name"]: el for el in tree.findall(".//key")}
     assert set(keys.keys()) == {
@@ -143,7 +143,7 @@ const GLib = {
     get_user_runtime_dir: () => '/runtime',
     build_filenamev: parts => parts.join('/'),
     file_get_contents: path => {
-        assert.equal(path, '/runtime/vox2ai/token');
+        assert.equal(path, '/runtime/aye/token');
         return [true, new TextEncoder().encode(token)];
     },
     uri_parse: uri => uri,

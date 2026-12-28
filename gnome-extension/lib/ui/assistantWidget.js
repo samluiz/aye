@@ -1,4 +1,4 @@
-// Minimal, unified GNOME Shell popover UI for vox2ai
+// Minimal, unified GNOME Shell popover UI for Aye
 
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
@@ -69,7 +69,7 @@ function makeButton(label, styleClass, onClick) {
 
 function makeIconButton(iconName, styleClass, name, onClick) {
     const btn = new St.Button({
-        style_class: `vox2ai-icon-button ${styleClass}`.trim(),
+        style_class: `aye-icon-button ${styleClass}`.trim(),
         can_focus: true,
         reactive: true,
         track_hover: true,
@@ -82,8 +82,8 @@ function makeIconButton(iconName, styleClass, name, onClick) {
 }
 
 function makeToggle(iconName, text, onClick) {
-    const btn = makeButton('', 'vox2ai-toggle', onClick);
-    const box = new St.BoxLayout({style_class: 'vox2ai-toggle-box'});
+    const btn = makeButton('', 'aye-toggle', onClick);
+    const box = new St.BoxLayout({style_class: 'aye-toggle-box'});
     const label = new St.Label({text, y_align: Clutter.ActorAlign.CENTER});
     box.add_child(new St.Icon({icon_name: iconName, icon_size: 14, y_align: Clutter.ActorAlign.CENTER}));
     box.add_child(label);
@@ -111,7 +111,7 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         super._init({
             reactive: false,
             can_focus: false,
-            style_class: 'vox2ai-item',
+            style_class: 'aye-item',
         });
 
         this._controller = controller;
@@ -121,7 +121,7 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         this._setupProvider = 'codex';
         this._openSteps = new WeakSet(); // Steps whose details the user opened
 
-        this._shell = vbox(12, 'vox2ai-shell');
+        this._shell = vbox(12, 'aye-shell');
         this.add_child(this._shell);
 
         this._buildHeader();
@@ -136,24 +136,24 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
     // ── Header ────────────────────────────────────────────────
 
     _buildHeader() {
-        const header = hbox(8, 'vox2ai-header');
+        const header = hbox(8, 'aye-header');
 
         this._titleLabel = new St.Label({
-            text: 'vox2ai',
-            style_class: 'vox2ai-title',
+            text: 'Aye',
+            style_class: 'aye-title',
             y_align: Clutter.ActorAlign.CENTER,
         });
         header.add_child(this._titleLabel);
 
         this._statusBadge = new St.Label({
             text: '',
-            style_class: 'vox2ai-status',
+            style_class: 'aye-status',
             y_align: Clutter.ActorAlign.CENTER,
         });
         header.add_child(this._statusBadge);
 
         header.add_child(new St.Widget({x_expand: true}));
-        this._stopBtn = makeButton('Stop', 'vox2ai-button vox2ai-secondary-button', () => {
+        this._stopBtn = makeButton('Stop', 'aye-button aye-secondary-button', () => {
             this._controller.cancel();
         });
         this._stopBtn.y_align = Clutter.ActorAlign.CENTER;
@@ -184,47 +184,47 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         this._scrollArea = new ScrollableAnswerArea();
         this._body.add_child(this._scrollArea.actor);
 
-        this._setupBox = vbox(8, 'vox2ai-approval');
+        this._setupBox = vbox(8, 'aye-approval');
         this._setupBox.visible = false;
         this._buildQuickSetup(this._setupBox);
         this._body.add_child(this._setupBox);
 
-        this._approvalBox = vbox(6, 'vox2ai-approval');
+        this._approvalBox = vbox(6, 'aye-approval');
         this._approvalBox.visible = false;
         this._body.add_child(this._approvalBox);
-        this._approvalHint = wrapLabel('', 'vox2ai-hint');
+        this._approvalHint = wrapLabel('', 'aye-hint');
         this._approvalHint.visible = false;
         this._body.add_child(this._approvalHint);
 
-        this._recordingBox = vbox(6, 'vox2ai-state-box');
+        this._recordingBox = vbox(6, 'aye-state-box');
         this._recordingBox.visible = false;
         this._buildRecordingBox(this._recordingBox);
         this._body.add_child(this._recordingBox);
 
-        this._screenChip = hbox(6, 'vox2ai-screen-attachment');
+        this._screenChip = hbox(6, 'aye-screen-attachment');
         this._screenChip.visible = false;
         this._body.add_child(this._screenChip);
 
-        this._errorLabel = wrapLabel('', 'vox2ai-error');
+        this._errorLabel = wrapLabel('', 'aye-error');
         this._errorLabel.visible = false;
         this._body.add_child(this._errorLabel);
 
-        this._toastLabel = new St.Label({text: '', style_class: 'vox2ai-copy-feedback'});
+        this._toastLabel = new St.Label({text: '', style_class: 'aye-copy-feedback'});
         this._toastLabel.visible = false;
         this._body.add_child(this._toastLabel);
     }
 
     _buildQuickSetup(container) {
-        container.add_child(wrapLabel('Quick Setup', 'vox2ai-pill-label'));
+        container.add_child(wrapLabel('Quick Setup', 'aye-pill-label'));
         container.add_child(wrapLabel(
             'For ChatGPT, run “codex login” once. More providers and models are in Settings.',
-            'vox2ai-hint',
+            'aye-hint',
         ));
 
         const providerRow = hbox(6);
         this._providerButtons = {};
         for (const [id, label] of [['codex', 'ChatGPT'], ['openai', 'OpenAI'], ['openrouter', 'OpenRouter'], ['ollama', 'Ollama']]) {
-            const btn = makeButton(label, 'vox2ai-button vox2ai-secondary-button', () => {
+            const btn = makeButton(label, 'aye-button aye-secondary-button', () => {
                 this._selectSetupProvider(id);
             });
             this._providerButtons[id] = btn;
@@ -234,14 +234,14 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
 
         this._setupKeyEntry = new St.Entry({
             hint_text: 'Paste API key (sk-...)',
-            style_class: 'vox2ai-entry',
+            style_class: 'aye-entry',
             can_focus: true,
             x_expand: true,
         });
         container.add_child(this._setupKeyEntry);
         this._setupKeyEntry.clutter_text.set_password_char('●');
 
-        const saveBtn = makeButton('Save & Start', 'vox2ai-button vox2ai-primary-button', () => {
+        const saveBtn = makeButton('Save & Start', 'aye-button aye-primary-button', () => {
             const key = this._setupKeyEntry.get_text().trim();
             if (!['codex', 'ollama'].includes(this._setupProvider) && !key) {
                 this._controller.showToast('Paste an API key first');
@@ -263,8 +263,8 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         this._setupProvider = providerId;
         for (const [id, btn] of Object.entries(this._providerButtons)) {
             btn.style_class = id === providerId
-                ? 'vox2ai-button vox2ai-primary-button'
-                : 'vox2ai-button vox2ai-secondary-button';
+                ? 'aye-button aye-primary-button'
+                : 'aye-button aye-secondary-button';
         }
         this._setupKeyEntry.visible = !['codex', 'ollama'].includes(providerId);
         this._setupKeyEntry.set_hint_text(
@@ -273,11 +273,11 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
     }
 
     _buildRecordingBox(container) {
-        this._waveformBox = hbox(4, 'vox2ai-waveform');
+        this._waveformBox = hbox(4, 'aye-waveform');
         this._waveformBars = [];
         for (let i = 0; i < 14; i++) {
             const bar = new St.Widget({
-                style_class: 'vox2ai-waveform-bar',
+                style_class: 'aye-waveform-bar',
                 y_align: Clutter.ActorAlign.CENTER,
                 height: 4,
             });
@@ -289,15 +289,15 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         const row = hbox(6);
         this._listeningLabel = new St.Label({
             text: 'Listening… (Ctrl+Space to send)',
-            style_class: 'vox2ai-listening-label',
+            style_class: 'aye-listening-label',
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
         });
         row.add_child(this._listeningLabel);
-        row.add_child(makeButton('Send', 'vox2ai-button vox2ai-primary-button', () => {
+        row.add_child(makeButton('Send', 'aye-button aye-primary-button', () => {
             this._controller.stopRecording();
         }));
-        row.add_child(makeButton('Cancel', 'vox2ai-button vox2ai-secondary-button', () => {
+        row.add_child(makeButton('Cancel', 'aye-button aye-secondary-button', () => {
             this._controller.cancel();
         }));
         container.add_child(row);
@@ -306,11 +306,11 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
     // ── Bottom Composer ───────────────────────────────────────
 
     _buildComposer() {
-        const input = hbox(4, 'vox2ai-input-container');
+        const input = hbox(4, 'aye-input-container');
 
         this._entry = new St.Entry({
             hint_text: 'Ask anything or run a PC task…',
-            style_class: 'vox2ai-prompt-input',
+            style_class: 'aye-prompt-input',
             can_focus: true,
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
@@ -334,7 +334,7 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         });
         input.add_child(this._micBtn);
 
-        this._sendBtn = makeIconButton('go-up-symbolic', 'vox2ai-send', 'Send message',
+        this._sendBtn = makeIconButton('go-up-symbolic', 'aye-send', 'Send message',
             () => this._submitEntry());
         input.add_child(this._sendBtn);
         this._shell.add_child(input);
@@ -351,7 +351,7 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
             this._controller.setDesktop(!this._controller.state.desktop);
         });
         sessionRow.add_child(this._desktopBtn);
-        this._interruptBtn = makeButton('Interrupt', 'vox2ai-button vox2ai-secondary-button', () => {
+        this._interruptBtn = makeButton('Interrupt', 'aye-button aye-secondary-button', () => {
             this._controller.interrupt();
         });
         sessionRow.add_child(this._interruptBtn);
@@ -359,7 +359,7 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
 
         this._desktopNote = wrapLabel(
             '',
-            'vox2ai-hint',
+            'aye-hint',
         );
         this._shell.add_child(this._desktopNote);
     }
@@ -392,8 +392,8 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         this._desktopBtn.setText(state.desktop ? 'Desktop control on' : 'Desktop control');
         this._desktopNote.visible = state.desktop;
         this._desktopNote.set_text(state.config?.safety?.command_approval === 'auto'
-            ? 'vox2ai can view the screen and use the mouse and keyboard. It asks before risky steps. Ctrl+Shift+Esc stops it.'
-            : 'vox2ai can view the screen and use the mouse and keyboard. You approve each action or the whole task.');
+            ? 'Aye can view the screen and use the mouse and keyboard. It asks before risky steps. Ctrl+Shift+Esc stops it.'
+            : 'Aye can view the screen and use the mouse and keyboard. You approve each action or the whole task.');
         this._desktopBtn.set_checked(state.desktop);
         this._interruptBtn.visible = state.status === State.SPEAKING;
         this._handsfreeBtn.visible = !!state.capabilities?.tts;
@@ -474,11 +474,11 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         const dims = screen.width && screen.height ? ` (${screen.width}×${screen.height})` : '';
         this._screenChip.add_child(new St.Label({
             text: `Screenshot attached${dims}`,
-            style_class: 'vox2ai-screen-attachment-title',
+            style_class: 'aye-screen-attachment-title',
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
         }));
-        this._screenChip.add_child(makeButton('✕', 'vox2ai-utility-button', () => {
+        this._screenChip.add_child(makeButton('✕', 'aye-utility-button', () => {
             this._controller.clearAttachedScreen();
         }));
     }
@@ -495,36 +495,36 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         this._approvalBox.visible = true;
 
         const riskClass = approval.risk === 'high'
-            ? 'vox2ai-risk vox2ai-risk-high'
+            ? 'aye-risk aye-risk-high'
             : approval.risk === 'low'
-                ? 'vox2ai-risk vox2ai-risk-low'
-                : 'vox2ai-risk vox2ai-risk-medium';
+                ? 'aye-risk aye-risk-low'
+                : 'aye-risk aye-risk-medium';
 
         const waiting = approval.tool === 'wait_for_user';
         this._approvalBox.add_child(wrapLabel(
             waiting ? 'Your turn' : approval.blocked ? 'Blocked by safety policy' : `Approve action (${approval.risk} risk)`,
             riskClass,
         ));
-        this._approvalBox.add_child(wrapLabel(approval.command || approval.summary, 'vox2ai-command-text'));
+        this._approvalBox.add_child(wrapLabel(approval.command || approval.summary, 'aye-command-text'));
         if (approval.detail)
-            this._approvalBox.add_child(wrapLabel(approval.detail, 'vox2ai-detail'));
+            this._approvalBox.add_child(wrapLabel(approval.detail, 'aye-detail'));
 
-        const btnRow = hbox(6, 'vox2ai-button-row');
+        const btnRow = hbox(6, 'aye-button-row');
         if (!approval.blocked) {
             if (approval.taskScope) {
-                btnRow.add_child(makeButton('Allow for this task', 'vox2ai-button vox2ai-primary-button', () => {
+                btnRow.add_child(makeButton('Allow for this task', 'aye-button aye-primary-button', () => {
                     this._controller.approveTool(true);
                 }));
             }
             btnRow.add_child(makeButton(
                 waiting ? 'Continue' : approval.taskScope ? 'Allow once' : 'Approve',
-                `vox2ai-button ${approval.taskScope ? 'vox2ai-secondary-button' : 'vox2ai-primary-button'}`,
+                `aye-button ${approval.taskScope ? 'aye-secondary-button' : 'aye-primary-button'}`,
                 () => this._controller.approveTool(),
             ));
         }
         btnRow.add_child(makeButton(
             waiting ? 'I can’t do this' : approval.blocked ? 'Dismiss' : 'Deny',
-            'vox2ai-button vox2ai-secondary-button',
+            'aye-button aye-secondary-button',
             () => this._controller.denyTool(),
         ));
         this._approvalBox.add_child(btnRow);
@@ -558,8 +558,8 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
 
         if (state.status === State.DISCONNECTED) {
             const box = vbox(6);
-            box.add_child(wrapLabel('Backend service is not running.', 'vox2ai-hint'));
-            box.add_child(makeButton('Start Backend', 'vox2ai-button vox2ai-primary-button', () => {
+            box.add_child(wrapLabel('Backend service is not running.', 'aye-hint'));
+            box.add_child(makeButton('Start Backend', 'aye-button aye-primary-button', () => {
                 this._controller.startBackend();
             }));
             content.add_child(box);
@@ -569,7 +569,7 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         if (state.messages.length === 0 && !state.needsSetup && state.status === State.IDLE) {
             content.add_child(wrapLabel(
                 'Press Ctrl+Space to speak, or type below.',
-                'vox2ai-hint',
+                'aye-hint',
             ));
             return;
         }
@@ -579,20 +579,20 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
             if (msg.role !== 'tool')
                 steps = null;
             if (msg.role === 'user') {
-                content.add_child(wrapLabel(msg.text, 'vox2ai-message-user'));
+                content.add_child(wrapLabel(msg.text, 'aye-message-user'));
             } else if (msg.role === 'tool') {
                 if (!steps) {
-                    const group = hbox(6, 'vox2ai-steps');
-                    group.add_child(new St.Widget({style_class: 'vox2ai-steps-line', y_expand: true}));
+                    const group = hbox(6, 'aye-steps');
+                    group.add_child(new St.Widget({style_class: 'aye-steps-line', y_expand: true}));
                     steps = vbox();
                     group.add_child(steps);
                     content.add_child(group);
                 }
                 this._addStep(steps, msg);
             } else if (msg.role === 'assistant') {
-                const box = vbox(4, 'vox2ai-markdown-view');
+                const box = vbox(4, 'aye-markdown-view');
                 if (msg.streaming) {
-                    this._streamingLabel = wrapLabel(msg.text || '', 'vox2ai-message-assistant');
+                    this._streamingLabel = wrapLabel(msg.text || '', 'aye-message-assistant');
                     box.add_child(this._streamingLabel);
                 } else renderMarkdown(box, msg.text || '', {
                     onCopy: (txt, fb) => this._controller.copyText(txt, fb),
@@ -619,29 +619,29 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
     // One quiet line for what was done. A click shows the command and its output.
     _addStep(steps, msg) {
         const row = new St.BoxLayout({
-            style_class: 'vox2ai-step-row',
+            style_class: 'aye-step-row',
             x_expand: true,
             x_align: Clutter.ActorAlign.FILL,
         });
         row.add_child(new St.Icon({
             icon_name: STEP_ICONS[msg.tool] ?? 'system-run-symbolic',
-            style_class: 'vox2ai-step-icon',
+            style_class: 'aye-step-icon',
             y_align: Clutter.ActorAlign.CENTER,
         }));
         const label = new St.Label({
             text: `${String(msg.summary).replace(/\s+/g, ' ')}${msg.running ? '…' : ''}`,
-            style_class: 'vox2ai-step-label',
+            style_class: 'aye-step-label',
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
         });
         label.clutter_text.set_ellipsize(Pango.EllipsizeMode.END);
         row.add_child(label);
         if (!msg.running && !msg.success)
-            row.add_child(new St.Label({text: 'Failed', style_class: 'vox2ai-step-failed'}));
+            row.add_child(new St.Label({text: 'Failed', style_class: 'aye-step-failed'}));
 
         const hasDetails = !msg.running && !!msg.output;
         const button = new St.Button({
-            style_class: 'vox2ai-step',
+            style_class: 'aye-step',
             can_focus: hasDetails,
             reactive: hasDetails,
             track_hover: hasDetails,
@@ -652,7 +652,7 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         steps.add_child(button);
         if (!hasDetails)
             return;
-        const details = wrapLabel(msg.output.slice(0, 1000), 'vox2ai-command-output');
+        const details = wrapLabel(msg.output.slice(0, 1000), 'aye-command-output');
         details.visible = this._openSteps.has(msg);
         steps.add_child(details);
         button.connect('clicked', () => {

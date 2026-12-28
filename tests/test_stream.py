@@ -8,9 +8,9 @@ import httpx
 import pytest
 from openai import APIConnectionError, AuthenticationError, BadRequestError, RateLimitError
 
-from vox2ai import llm
-from vox2ai.config import LLMConfig
-from vox2ai.errors import LLMError
+from aye import llm
+from aye.config import LLMConfig
+from aye.errors import LLMError
 
 
 def chunk(text=None, calls=None, index=0):

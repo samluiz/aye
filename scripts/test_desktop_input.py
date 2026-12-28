@@ -11,8 +11,8 @@ from typing import Any
 
 import pyatspi
 
-from vox2ai.desktop_control import DesktopControl
-from vox2ai.secrets import FallbackStore, set_secret_store
+from aye.desktop_control import DesktopControl
+from aye.secrets import FallbackStore, set_secret_store
 
 TARGET = Path("/tmp/target.log")
 
@@ -58,8 +58,8 @@ async def exercise(control: DesktopControl) -> None:
     await step("keyboard", {"keys": ["Escape"]})
     await wait_target("TARGET keyboard focused")
     await screen()
-    await step("keyboard", {"text": "hello vox2ai\n"})
-    await wait_target("TARGET submitted hello vox2ai")
+    await step("keyboard", {"text": "hello Aye\n"})
+    await wait_target("TARGET submitted hello Aye")
 
 
 async def main() -> None:

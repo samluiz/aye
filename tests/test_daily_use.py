@@ -10,17 +10,17 @@ from test_auto_mode import _loop
 from test_desktop_control import FakeBackend
 from test_desktop_server import _make_controller
 
-from vox2ai import desktop_control, preferences, reminders
-from vox2ai.accessibility import Accessibility, AccessibilityError, is_risky_label
-from vox2ai.agent import loop as agent_loop
-from vox2ai.agent.prompt import build_system_prompt
-from vox2ai.commands import is_dangerous_write
-from vox2ai.desktop_control import DesktopControl
-from vox2ai.llm import ToolCall
-from vox2ai.reminders import Reminders
-from vox2ai.tools.filesystem import WriteFileTool
-from vox2ai.tools.remember import RememberTool
-from vox2ai.tools.remind import RemindTool
+from aye import desktop_control, preferences, reminders
+from aye.accessibility import Accessibility, AccessibilityError, is_risky_label
+from aye.agent import loop as agent_loop
+from aye.agent.prompt import build_system_prompt
+from aye.commands import is_dangerous_write
+from aye.desktop_control import DesktopControl
+from aye.llm import ToolCall
+from aye.reminders import Reminders
+from aye.tools.filesystem import WriteFileTool
+from aye.tools.remember import RememberTool
+from aye.tools.remind import RemindTool
 
 WINDOW = {"app": "Loja", "title": "Entrar", "lines": ["[1] button"], "controls": 5, "cut": False}
 
@@ -168,7 +168,7 @@ async def test_windows_go_through_the_extension(tmp_path, monkeypatch):
     reply = {"type": "windows_reply", "id": request["id"], "result": "Done"}
     await controller.handle_command(json.dumps(reply))
     assert await asking == "Done"
-    monkeypatch.setattr("vox2ai.desktop_server._WINDOWS_SECONDS", 0.01)
+    monkeypatch.setattr("aye.desktop_server._WINDOWS_SECONDS", 0.01)
     assert (await controller._manage_windows({"action": "list"})).startswith("Error")
 
 
@@ -263,8 +263,8 @@ def test_adding_to_a_list_keeps_it_and_does_not_ask(tmp_path, monkeypatch):
 
 
 async def test_background_command_reports_its_end(tmp_path, monkeypatch):
-    from vox2ai.config import SafetyConfig
-    from vox2ai.tools import run_command
+    from aye.config import SafetyConfig
+    from aye.tools import run_command
 
     told = []
     monkeypatch.setattr(run_command, "notify", told.append)
@@ -300,7 +300,7 @@ async def test_a_control_without_actions_is_pressed_with_the_keyboard(controls):
 
 
 def test_firefox_fields_are_read_only_up_to_their_end():
-    from vox2ai.atspi_helper import Helper
+    from aye.atspi_helper import Helper
 
     class Text:
         get_character_count = staticmethod(lambda _node: 4)
@@ -339,8 +339,8 @@ async def test_the_model_cannot_use_internal_extension_actions():
 
 
 def test_settings_pages_open_without_asking(monkeypatch):
-    from vox2ai.commands import is_dangerous_target
-    from vox2ai.tools import open_target
+    from aye.commands import is_dangerous_target
+    from aye.tools import open_target
 
     started = []
     monkeypatch.setattr(open_target, "launch", lambda *command: started.append(command) or True)

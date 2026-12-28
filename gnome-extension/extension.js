@@ -1,4 +1,4 @@
-// vox2ai GNOME Shell Extension — simple, plug-and-play desktop agent
+// Aye GNOME Shell Extension — simple, plug-and-play desktop agent
 
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
@@ -14,7 +14,7 @@ import {PanelIndicator} from './lib/ui/panelIndicator.js';
 import {State} from './lib/state.js';
 import {manageWindows, stopExpectingWindow} from './lib/windows.js';
 
-export default class Vox2aiExtension extends Extension {
+export default class AyeExtension extends Extension {
     constructor(...args) {
         super(...args);
         this._settings = null;
@@ -36,7 +36,7 @@ export default class Vox2aiExtension extends Extension {
 
             this._controller = new Controller(this._settings, sound, notifications);
             this._indicator = new PanelIndicator(this._controller);
-            Main.panel.addToStatusArea('vox2ai', this._indicator, 1, 'right');
+            Main.panel.addToStatusArea('aye', this._indicator, 1, 'right');
             this._overlay = new DesktopOverlay(this._controller);
             this._pointerWatch = new PointerWatch(this._controller);
             this._controller.setWindowsHandler(manageWindows);
@@ -54,7 +54,7 @@ export default class Vox2aiExtension extends Extension {
                 () => this._syncKeybinding(),
             );
         } catch (e) {
-            log(`[vox2ai] enable error: ${e}\n${e.stack || ''}`);
+            log(`[aye] enable error: ${e}\n${e.stack || ''}`);
         }
     }
 
@@ -71,7 +71,7 @@ export default class Vox2aiExtension extends Extension {
                 );
                 this._keybindingActive = true;
             } catch (e) {
-                log(`[vox2ai] keybinding registration failed: ${e}`);
+                log(`[aye] keybinding registration failed: ${e}`);
             }
         } else if (!enabled && this._keybindingActive) {
             try {

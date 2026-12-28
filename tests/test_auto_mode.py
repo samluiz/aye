@@ -4,17 +4,17 @@ from unittest.mock import AsyncMock
 import pytest
 from test_desktop_server import _make_controller
 
-from vox2ai import speech, voice_approval
-from vox2ai.agent import AgentLoop, ApprovalRequest, build_default_registry
-from vox2ai.commands import (
+from aye import speech, voice_approval
+from aye.agent import AgentLoop, ApprovalRequest, build_default_registry
+from aye.commands import (
     is_blocked,
     is_dangerous_command,
     is_dangerous_target,
     is_dangerous_write,
     is_sensitive_read,
 )
-from vox2ai.config import LLMConfig, SafetyConfig
-from vox2ai.llm import LLMClient, ToolCall
+from aye.config import LLMConfig, SafetyConfig
+from aye.llm import LLMClient, ToolCall
 
 
 @pytest.mark.parametrize(
@@ -29,7 +29,7 @@ from vox2ai.llm import LLMClient, ToolCall
         "mv -n a.txt b.txt",
         "gsettings set org.gnome.desktop.interface color-scheme prefer-dark",
         "curl -s https://wttr.in/Recife",
-        "systemctl --user status vox2ai",
+        "systemctl --user status aye",
         "playerctl pause",
     ],
 )
@@ -62,7 +62,7 @@ def test_ordinary_commands_run_without_asking(command):
         "git -C repo push --force",
         "git reset --hard",
         "git branch -D main",
-        "systemctl --user stop vox2ai",
+        "systemctl --user stop aye",
         "dnf -y install foo",
         "pip install foo",
         "npm i foo",
@@ -76,7 +76,7 @@ def test_ordinary_commands_run_without_asking(command):
         "gh repo delete x",
         "sed -i s/a/b/ f",
         "cat ~/.ssh/id_ed25519",
-        "cat ~/.config/vox2ai/config.toml",
+        "cat ~/.config/aye/config.toml",
         "dd if=/dev/zero of=x",
         "truncate -s 0 x",
         "kill 1",

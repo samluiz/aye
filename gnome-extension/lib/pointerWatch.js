@@ -1,4 +1,4 @@
-// Tells the backend when the user moves the mouse while vox2ai is using it
+// Tells the backend when the user moves the mouse while Aye is using it
 
 import GLib from 'gi://GLib';
 

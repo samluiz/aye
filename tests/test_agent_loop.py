@@ -7,11 +7,11 @@ from typing import Any
 
 import pytest
 
-from vox2ai.agent.loop import AgentLoop, ApprovalRequest
-from vox2ai.agent.sanitizer import sanitize_answer
-from vox2ai.agent.tool_registry import build_default_registry
-from vox2ai.config import LLMConfig, SafetyConfig
-from vox2ai.llm import LLMResponse, ToolCall
+from aye.agent.loop import AgentLoop, ApprovalRequest
+from aye.agent.sanitizer import sanitize_answer
+from aye.agent.tool_registry import build_default_registry
+from aye.config import LLMConfig, SafetyConfig
+from aye.llm import LLMResponse, ToolCall
 
 
 class FakeLLM:

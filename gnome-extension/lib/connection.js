@@ -1,4 +1,4 @@
-// WebSocket connection to vox2ai backend via Soup3
+// WebSocket connection to Aye backend via Soup3
 
 import Soup from 'gi://Soup';
 import GLib from 'gi://GLib';
@@ -37,7 +37,7 @@ export const Connection = class Connection {
 
         this._setState('connecting');
         try {
-            const tokenPath = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'vox2ai', 'token']);
+            const tokenPath = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'aye', 'token']);
             const [ok, bytes] = GLib.file_get_contents(tokenPath);
             const token = ok ? new TextDecoder().decode(bytes).trim() : '';
             if (!token)
@@ -80,7 +80,7 @@ export const Connection = class Connection {
 
                                 this._emit('event', JSON.parse(text));
                             } catch (e) {
-                                log(`[vox2ai] websocket message parse error: ${e}`);
+                                log(`[aye] websocket message parse error: ${e}`);
                             }
                         });
 
@@ -94,14 +94,14 @@ export const Connection = class Connection {
                     } catch (e) {
                         if (this._disposed || this._session !== session)
                             return;
-                        log(`[vox2ai] connection failed: ${e}`);
+                        log(`[aye] connection failed: ${e}`);
                         this._setState('disconnected');
                         this._scheduleReconnect();
                     }
                 },
             );
         } catch (e) {
-            log(`[vox2ai] connection error: ${e}`);
+            log(`[aye] connection error: ${e}`);
             this._setState('disconnected');
             this._scheduleReconnect();
         }
@@ -130,7 +130,7 @@ export const Connection = class Connection {
             this._ws.send_text(JSON.stringify(data));
             return true;
         } catch (e) {
-            log(`[vox2ai] send error: ${e}`);
+            log(`[aye] send error: ${e}`);
             return false;
         }
     }

@@ -2,7 +2,7 @@
 
 import Gio from "gi://Gio";
 
-const SERVICE_NAME = "vox2ai.service";
+const SERVICE_NAME = "aye.service";
 
 function run(args) {
   return new Promise((resolve) => {

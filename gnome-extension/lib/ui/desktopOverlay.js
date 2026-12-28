@@ -1,4 +1,4 @@
-// Shows when vox2ai is using the mouse and keyboard, or is waiting for the user
+// Shows when Aye is using the mouse and keyboard, or is waiting for the user
 
 import Clutter from 'gi://Clutter';
 import Pango from 'gi://Pango';
@@ -33,7 +33,7 @@ export const DesktopOverlay = class DesktopOverlay {
         for (const monitor of Main.layoutManager.monitors) {
             // Not reactive, so clicks reach the window below.
             const frame = new St.Widget({
-                style_class: `vox2ai-frame ${waiting ? 'vox2ai-frame-waiting' : ''}`.trim(),
+                style_class: `aye-frame ${waiting ? 'aye-frame-waiting' : ''}`.trim(),
                 reactive: false,
                 x: monitor.x,
                 y: monitor.y,
@@ -54,13 +54,13 @@ export const DesktopOverlay = class DesktopOverlay {
     _addCard(message) {
         const card = new St.Widget({
             layout_manager: new Clutter.BoxLayout({orientation: Clutter.Orientation.VERTICAL}),
-            style_class: 'vox2ai-wait-card',
+            style_class: 'aye-wait-card',
             reactive: true,
             width: CARD_WIDTH,
         });
         for (const [text, style] of [
-            [message, 'vox2ai-wait-text'],
-            ['vox2ai is not looking at the screen. Press Ctrl+Space when you are done.', 'vox2ai-hint'],
+            [message, 'aye-wait-text'],
+            ['Aye is not looking at the screen. Press Ctrl+Space when you are done.', 'aye-hint'],
         ]) {
             const label = new St.Label({text, style_class: style});
             label.clutter_text.set_line_wrap(true);
@@ -68,19 +68,19 @@ export const DesktopOverlay = class DesktopOverlay {
             label.clutter_text.set_ellipsize(Pango.EllipsizeMode.NONE);
             card.add_child(label);
         }
-        const row = new St.BoxLayout({style_class: 'vox2ai-wait-buttons'});
+        const row = new St.BoxLayout({style_class: 'aye-wait-buttons'});
         for (const [label, style, action] of [
-            ['Continue', 'vox2ai-primary-button', () => {
+            ['Continue', 'aye-primary-button', () => {
                 if (this._controller.state.paused)
                     this._controller.resume();
                 else
                     this._controller.approveTool();
             }],
-            ['Stop', 'vox2ai-secondary-button', () => this._controller.cancel()],
+            ['Stop', 'aye-secondary-button', () => this._controller.cancel()],
         ]) {
             const button = new St.Button({
                 label,
-                style_class: `vox2ai-button ${style}`,
+                style_class: `aye-button ${style}`,
                 can_focus: true,
                 track_hover: true,
             });

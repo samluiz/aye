@@ -9,11 +9,11 @@ export class ScrollableAnswerArea {
             vertical: true,
             x_expand: true,
             y_expand: false,
-            style_class: 'vox2ai-answer-content',
+            style_class: 'aye-answer-content',
         });
 
         this._scrollView = new St.ScrollView({
-            style_class: 'vox2ai-answer-scroll',
+            style_class: 'aye-answer-scroll',
             overlay_scrollbars: false,
             x_expand: true,
             y_expand: true,
@@ -86,7 +86,7 @@ export class ScrollableAnswerArea {
                 return;
             adjustment.set_value(Math.max(0, adjustment.get_upper() - adjustment.get_page_size()));
         } catch (e) {
-            logError(e, '[vox2ai] scroll error');
+            logError(e, '[aye] scroll error');
         }
     }
 
@@ -107,7 +107,7 @@ export class ScrollableAnswerArea {
         try {
             this._scrollView.destroy();
         } catch (e) {
-            logError(e, '[vox2ai] scrollable destroy error');
+            logError(e, '[aye] scrollable destroy error');
         }
     }
 }

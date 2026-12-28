@@ -4,16 +4,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from vox2ai.agent.tool_registry import build_default_registry
-from vox2ai.commands import (
+from aye.agent.tool_registry import build_default_registry
+from aye.commands import (
     classify_command_risk,
     is_blocked,
     is_safe_command,
     requires_approval,
 )
-from vox2ai.config import SafetyConfig
-from vox2ai.tools.filesystem import ReadFileTool, WriteFileTool
-from vox2ai.tools.run_command import RunCommandTool
+from aye.config import SafetyConfig
+from aye.tools.filesystem import ReadFileTool, WriteFileTool
+from aye.tools.run_command import RunCommandTool
 
 
 def test_blocked_patterns() -> None:
@@ -76,12 +76,12 @@ def test_read_and_write_file_tools(tmp_path: Path) -> None:
     writer = WriteFileTool()
     reader = ReadFileTool()
 
-    res_w = writer.execute(path=str(target), content="hello vox2ai")
+    res_w = writer.execute(path=str(target), content="hello Aye")
     assert res_w.success is True
 
     res_r = reader.execute(path=str(target))
     assert res_r.success is True
-    assert res_r.output == "hello vox2ai"
+    assert res_r.output == "hello Aye"
 
     res_dir = reader.execute(path=str(tmp_path))
     assert res_dir.success is True

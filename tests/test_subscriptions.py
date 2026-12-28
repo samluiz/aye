@@ -6,9 +6,9 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from vox2ai import subscriptions
-from vox2ai.config import LLMConfig
-from vox2ai.errors import LLMError
+from aye import subscriptions
+from aye.config import LLMConfig
+from aye.errors import LLMError
 
 
 def stream(*events):
@@ -186,7 +186,7 @@ async def test_timeout_kills_owned_process_group(monkeypatch):
 
 def rpc(request_id, method, **params):
     message = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
-    request = {"subtype": "mcp_message", "server_name": "vox2ai", "message": message}
+    request = {"subtype": "mcp_message", "server_name": "aye", "message": message}
     return {"type": "control_request", "request_id": request_id, "request": request}
 
 
@@ -217,7 +217,7 @@ async def claude(monkeypatch, *events, call_tool=None, messages=None):
     return reply, sent, spawn.call_args
 
 
-async def test_claude_serves_only_vox2ai_tools_and_returns_images(monkeypatch):
+async def test_claude_serves_only_aye_tools_and_returns_images(monkeypatch):
     call_tool = AsyncMock(return_value="data:image/png;base64,QUJD")
     reply, sent, spawned = await claude(
         monkeypatch,
@@ -232,7 +232,7 @@ async def test_claude_serves_only_vox2ai_tools_and_returns_images(monkeypatch):
     assert reply == "Looking.\n\nDone."
     args = spawned.args
     assert args[args.index("--tools") + 1] == ""
-    assert args[args.index("--allowedTools") + 1] == "mcp__vox2ai__screen"
+    assert args[args.index("--allowedTools") + 1] == "mcp__aye__screen"
     assert "--safe-mode" in args and "--strict-mcp-config" in args
     assert "private" not in " ".join(args)
     assert "ANTHROPIC_API_KEY" not in spawned.kwargs["env"]

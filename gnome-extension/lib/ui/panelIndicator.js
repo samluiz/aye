@@ -1,4 +1,4 @@
-// Panel indicator for vox2ai — opens assistant popover on click
+// Panel indicator for Aye — opens assistant popover on click
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
@@ -13,17 +13,17 @@ export const PanelIndicator = class PanelIndicator extends PanelMenu.Button {
     static { GObject.registerClass(this); }
 
     _init(controller) {
-        super._init(0.0, 'vox2ai', false);
+        super._init(0.0, 'Aye', false);
         this._controller = controller;
         this._skipNextFocus = false;
 
         this._dot = new St.Icon({
             icon_name: 'media-record-symbolic',
-            style_class: 'system-status-icon vox2ai-panel-icon vox2ai-panel-icon-idle',
+            style_class: 'system-status-icon aye-panel-icon aye-panel-icon-idle',
             icon_size: 16,
         });
         this._activity = new St.Label({
-            style_class: 'vox2ai-panel-label',
+            style_class: 'aye-panel-label',
             y_align: Clutter.ActorAlign.CENTER,
             visible: false,
         });
@@ -70,23 +70,23 @@ export const PanelIndicator = class PanelIndicator extends PanelMenu.Button {
         const activity = state.paused ? 'Paused' : state.waitingFor ? 'Waiting for you' : state.controlling ? 'Controlling your PC' : '';
         this._activity.text = activity;
         this._activity.visible = !!activity;
-        this.accessible_name = `vox2ai — ${s}${state.voice ? ', voice on' : ''}${state.desktop ? ', desktop access on' : ''}`;
+        this.accessible_name = `Aye — ${s}${state.voice ? ', voice on' : ''}${state.desktop ? ', desktop access on' : ''}`;
         if (s === State.LISTENING)
-            this._dot.style_class = 'system-status-icon vox2ai-panel-icon vox2ai-panel-icon-recording';
+            this._dot.style_class = 'system-status-icon aye-panel-icon aye-panel-icon-recording';
         else if (s === State.ERROR || s === State.DISCONNECTED)
-            this._dot.style_class = 'system-status-icon vox2ai-panel-icon vox2ai-panel-icon-error';
+            this._dot.style_class = 'system-status-icon aye-panel-icon aye-panel-icon-error';
         else if (state.voice || state.desktop || s === State.BACKEND_STARTING ||
             s === State.THINKING || s === State.ANSWERING || s === State.SPEAKING || s === State.APPROVAL_REQUIRED)
-            this._dot.style_class = 'system-status-icon vox2ai-panel-icon vox2ai-panel-icon-pending';
+            this._dot.style_class = 'system-status-icon aye-panel-icon aye-panel-icon-pending';
         else
-            this._dot.style_class = 'system-status-icon vox2ai-panel-icon vox2ai-panel-icon-idle';
+            this._dot.style_class = 'system-status-icon aye-panel-icon aye-panel-icon-idle';
     }
 
     _openPrefs() {
         try {
-            GLib.spawn_command_line_async('gnome-extensions prefs vox2ai@samluiz.com');
+            GLib.spawn_command_line_async('gnome-extensions prefs aye@samluiz.com');
         } catch (e) {
-            log(`[vox2ai] prefs error: ${e}`);
+            log(`[aye] prefs error: ${e}`);
         }
     }
 

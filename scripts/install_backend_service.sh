@@ -3,26 +3,26 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
-DEFAULT_VENV_BIN="${HOME}/.local/share/vox2ai/venv/bin/vox2ai"
+DEFAULT_VENV_BIN="${HOME}/.local/share/aye/venv/bin/aye"
 
-# Resolve vox2ai command
-VOX2AI=""
-if [ -n "${VOX2AI_BIN:-}" ] && [ -x "${VOX2AI_BIN}" ]; then
-  VOX2AI="${VOX2AI_BIN}"
-elif [ -x "${REPO_DIR}/.venv/bin/vox2ai" ]; then
-  VOX2AI="${REPO_DIR}/.venv/bin/vox2ai"
+# Resolve the aye command
+AYE=""
+if [ -n "${AYE_BIN:-}" ] && [ -x "${AYE_BIN}" ]; then
+  AYE="${AYE_BIN}"
+elif [ -x "${REPO_DIR}/.venv/bin/aye" ]; then
+  AYE="${REPO_DIR}/.venv/bin/aye"
 elif [ -x "${DEFAULT_VENV_BIN}" ]; then
-  VOX2AI="${DEFAULT_VENV_BIN}"
-elif command -v vox2ai &>/dev/null; then
-  VOX2AI=$(command -v vox2ai)
+  AYE="${DEFAULT_VENV_BIN}"
+elif command -v aye &>/dev/null; then
+  AYE=$(command -v aye)
 else
-  echo "[vox2ai] ERROR: vox2ai command not found"
-  echo "[vox2ai] Run ./install.sh to install vox2ai."
+  echo "[aye] ERROR: aye command not found"
+  echo "[aye] Run ./install.sh to install Aye."
   exit 1
 fi
 
-echo "[vox2ai] Installing systemd user service..."
-echo "[vox2ai] Using vox2ai: ${VOX2AI}"
+echo "[aye] Installing systemd user service..."
+echo "[aye] Using aye: ${AYE}"
 
 SERVICE_DIR="${HOME}/.config/systemd/user"
 mkdir -p "${SERVICE_DIR}"
@@ -39,19 +39,19 @@ for tool in agy claude opencode node codex; do
   fi
 done
 
-cat > "${SERVICE_DIR}/vox2ai.service" << SERVICEEOF
+cat > "${SERVICE_DIR}/aye.service" << SERVICEEOF
 [Unit]
-Description=vox2ai backend service
+Description=Aye backend service
 After=graphical-session.target
 
 [Service]
 Type=simple
 WorkingDirectory=%h
-ExecStart=${VOX2AI} server
+ExecStart=${AYE} server
 Restart=on-failure
 RestartSec=2
 Environment=PYTHONUNBUFFERED=1
-Environment=VOX2AI_SERVICE=1
+Environment=AYE_SERVICE=1
 Environment="PATH=${SERVICE_PATH}:%h/.local/bin"
 
 [Install]
@@ -59,10 +59,10 @@ WantedBy=default.target
 SERVICEEOF
 
 systemctl --user daemon-reload
-systemctl --user enable vox2ai.service
-systemctl --user restart vox2ai.service
+systemctl --user enable aye.service
+systemctl --user restart aye.service
 
 echo ""
-echo "[vox2ai] Service installed and running."
-echo "[vox2ai] Status: systemctl --user status vox2ai.service --no-pager"
-echo "[vox2ai] Logs: journalctl --user -u vox2ai.service -f"
+echo "[aye] Service installed and running."
+echo "[aye] Status: systemctl --user status aye.service --no-pager"
+echo "[aye] Logs: journalctl --user -u aye.service -f"

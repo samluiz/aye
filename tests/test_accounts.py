@@ -8,10 +8,10 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from vox2ai import accounts
-from vox2ai.config import AppConfig, LLMConfig, _auto_detect_llm
-from vox2ai.errors import LLMError
-from vox2ai.providers import resolve_api_key
+from aye import accounts
+from aye.config import AppConfig, LLMConfig, _auto_detect_llm
+from aye.errors import LLMError
+from aye.providers import resolve_api_key
 
 
 class FakeTransport:
@@ -147,7 +147,7 @@ async def test_errors_do_not_expose_server_secrets(fake: FakeTransport) -> None:
 def test_detection_and_explicit_provider_preservation(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    monkeypatch.setattr("vox2ai.providers.resolve_api_key", lambda _: "")
+    monkeypatch.setattr("aye.providers.resolve_api_key", lambda _: "")
     monkeypatch.setattr(accounts, "probe_account", lambda: True)
     assert _auto_detect_llm(AppConfig(), probe_local=False).llm.provider == "codex"
     cfg = AppConfig(llm=LLMConfig(provider="custom", base_url="http://localhost:9999"))
@@ -156,7 +156,7 @@ def test_detection_and_explicit_provider_preservation(monkeypatch: pytest.Monkey
 
 def test_codex_never_resolves_api_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     store = Mock(side_effect=AssertionError("must not read credentials"))
-    monkeypatch.setattr("vox2ai.providers.get_secret_store", store)
+    monkeypatch.setattr("aye.providers.get_secret_store", store)
     assert resolve_api_key(LLMConfig(provider="codex", api_key="secret"), "override") == ""
 
 
@@ -204,7 +204,7 @@ async def test_disconnect_is_sanitized() -> None:
         await transport.receive()
 
 
-async def test_cancellation_cancels_pending_vox2ai_approval(fake: FakeTransport) -> None:
+async def test_cancellation_cancels_pending_aye_approval(fake: FakeTransport) -> None:
     request = event("item/tool/call", tool="write_file", arguments={}, callId="call")
     request["id"] = 9
     fake.events = [request]

@@ -1,4 +1,4 @@
-// Unified client controller for vox2ai GNOME extension
+// Unified client controller for Aye GNOME extension
 
 import GLib from 'gi://GLib';
 import St from 'gi://St';
@@ -98,7 +98,7 @@ export const Controller = class Controller {
             try {
                 fn(this.state);
             } catch (e) {
-                log(`[vox2ai] listener error: ${e}`);
+                log(`[aye] listener error: ${e}`);
             }
         }
     }
@@ -128,7 +128,7 @@ export const Controller = class Controller {
             if (!active.ok)
                 await BackendService.start();
         } catch (e) {
-            log(`[vox2ai] backend autostart error: ${e}`);
+            log(`[aye] backend autostart error: ${e}`);
         }
         this.connect();
     }
@@ -341,7 +341,7 @@ export const Controller = class Controller {
             St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, String(text || ''));
             this.showToast(feedback);
         } catch (e) {
-            log(`[vox2ai] clipboard error: ${e}`);
+            log(`[aye] clipboard error: ${e}`);
         }
     }
 
@@ -512,7 +512,7 @@ export const Controller = class Controller {
             }
             this._setState({messages, pendingApproval: null, controlling: false});
             this._popupHandler?.open();
-            this._notifications?.notify('vox2ai', finalText.slice(0, 120));
+            this._notifications?.notify('Aye', finalText.slice(0, 120));
             break;
         }
 

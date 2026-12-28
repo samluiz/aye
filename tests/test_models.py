@@ -4,9 +4,9 @@ from unittest.mock import Mock
 import httpx
 import pytest
 
-from vox2ai import models, subscriptions
-from vox2ai.config import LLMConfig
-from vox2ai.errors import LLMError
+from aye import models, subscriptions
+from aye.config import LLMConfig
+from aye.errors import LLMError
 
 
 def config(provider, **values):
@@ -76,7 +76,7 @@ async def test_server_reports_models_and_replaces_pending_request(tmp_path, monk
             raise LLMError("Sign in first.")
         return [{"id": "sonnet", "label": "Sonnet"}]
 
-    monkeypatch.setattr("vox2ai.desktop_server.list_models", listing)
+    monkeypatch.setattr("aye.desktop_server.list_models", listing)
     for provider in ("gemini", "claude", "opencode"):
         await controller.handle_command(
             f'{{"type":"list_models","llm":{{"provider":"{provider}"}}}}'
@@ -97,7 +97,7 @@ async def test_switching_provider_keeps_previous_key(tmp_path, monkeypatch):
         "custom", base_url="https://example.invalid/v1", api_key="synthetic"
     )
     store = Mock()
-    monkeypatch.setattr("vox2ai.desktop_server.get_secret_store", lambda: store)
-    monkeypatch.setattr("vox2ai.desktop_server.save_config", Mock())
+    monkeypatch.setattr("aye.desktop_server.get_secret_store", lambda: store)
+    monkeypatch.setattr("aye.desktop_server.save_config", Mock())
     controller._handle_update_settings({"llm": {"provider": "claude"}})
     store.save.assert_called_once_with("api_key:custom:https://example.invalid/v1", "synthetic")

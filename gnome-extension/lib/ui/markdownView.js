@@ -52,7 +52,7 @@ function plainLabel(text, styleClass, wrapMode = Pango.WrapMode.WORD_CHAR) {
 function button(label, cb, flashLabel = 'Copied') {
     const actor = new St.Button({
         label,
-        style_class: 'vox2ai-code-copy-button',
+        style_class: 'aye-code-copy-button',
         can_focus: true,
         reactive: true,
         track_hover: true,
@@ -70,7 +70,7 @@ function button(label, cb, flashLabel = 'Copied') {
                 return false;
             });
         } catch (e) {
-            log(`[vox2ai] code copy error: ${e}`);
+            log(`[aye] code copy error: ${e}`);
         }
     });
     return actor;
@@ -84,13 +84,13 @@ export function renderMarkdown(parent, markdown, options = {}) {
     try {
         blocks = parseMarkdown(markdown);
     } catch (e) {
-        log(`[vox2ai] markdown parse error: ${e}`);
-        parent.add_child(plainLabel(String(markdown || ''), 'vox2ai-markdown-paragraph'));
+        log(`[aye] markdown parse error: ${e}`);
+        parent.add_child(plainLabel(String(markdown || ''), 'aye-markdown-paragraph'));
         return;
     }
 
     if (blocks.length === 0) {
-        parent.add_child(plainLabel('', 'vox2ai-markdown-paragraph'));
+        parent.add_child(plainLabel('', 'aye-markdown-paragraph'));
         return;
     }
 
@@ -107,11 +107,11 @@ export function renderMarkdown(parent, markdown, options = {}) {
             } else if (block.type === 'list') {
                 parent.add_child(renderList(block));
             } else if (block.type === 'paragraph') {
-                parent.add_child(markupLabel(inlineToMarkup(block.text), 'vox2ai-markdown-paragraph'));
+                parent.add_child(markupLabel(inlineToMarkup(block.text), 'aye-markdown-paragraph'));
             }
         } catch (e) {
-            log(`[vox2ai] markdown block render error: ${e}`);
-            parent.add_child(plainLabel(block.text || block.code || '', 'vox2ai-markdown-paragraph'));
+            log(`[aye] markdown block render error: ${e}`);
+            parent.add_child(plainLabel(block.text || block.code || '', 'aye-markdown-paragraph'));
         }
     }
 }
@@ -123,14 +123,14 @@ export function renderCodeBlock(
     onExplainCommand = () => {},
     onRunCommand = () => {}
 ) {
-    const card = vbox(6, 'vox2ai-code-block');
-    const header = hbox(8, 'vox2ai-code-header');
+    const card = vbox(6, 'aye-code-block');
+    const header = hbox(8, 'aye-code-header');
     const lang = String(language || '').trim();
     const copyLabel = isCommandLanguage(lang) ? 'Copy command' : 'Copy code';
 
     header.add_child(new St.Label({
         text: lang || (copyLabel === 'Copy command' ? 'command' : 'code'),
-        style_class: 'vox2ai-code-language',
+        style_class: 'aye-code-language',
         y_align: Clutter.ActorAlign.CENTER,
     }));
     header.add_child(new St.Widget({x_expand: true}));
@@ -140,10 +140,10 @@ export function renderCodeBlock(
     ));
     card.add_child(header);
 
-    const label = plainLabel(String(code || ''), 'vox2ai-code-text', Pango.WrapMode.CHAR);
+    const label = plainLabel(String(code || ''), 'aye-code-text', Pango.WrapMode.CHAR);
     card.add_child(label);
     if (copyLabel === 'Copy command') {
-        const actions = hbox(6, 'vox2ai-command-card-actions');
+        const actions = hbox(6, 'aye-command-card-actions');
         actions.add_child(button('Explain', () => onExplainCommand(String(code || '')), 'Explaining'));
         actions.add_child(button('Run', () => onRunCommand(String(code || '')), 'Approval'));
         card.add_child(actions);
@@ -152,16 +152,16 @@ export function renderCodeBlock(
 }
 
 function renderList(block) {
-    const box = vbox(4, 'vox2ai-markdown-list');
+    const box = vbox(4, 'aye-markdown-list');
     const items = block.items || [];
     for (let i = 0; i < items.length; i++) {
-        const row = hbox(6, 'vox2ai-markdown-list-row');
+        const row = hbox(6, 'aye-markdown-list-row');
         row.add_child(new St.Label({
             text: block.ordered ? `${i + 1}.` : '•',
-            style_class: 'vox2ai-markdown-list-marker',
+            style_class: 'aye-markdown-list-marker',
             y_align: Clutter.ActorAlign.START,
         }));
-        row.add_child(markupLabel(inlineToMarkup(items[i]), 'vox2ai-markdown-list-item'));
+        row.add_child(markupLabel(inlineToMarkup(items[i]), 'aye-markdown-list-item'));
         box.add_child(row);
     }
     return box;

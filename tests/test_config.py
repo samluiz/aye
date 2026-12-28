@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from vox2ai.config import AppConfig, config_path, ensure_config, load_config, save_config
-from vox2ai.secrets import FallbackStore, set_secret_store
-from vox2ai.settings import needs_setup, sanitize_config
+from aye.config import AppConfig, config_path, ensure_config, load_config, save_config
+from aye.secrets import FallbackStore, set_secret_store
+from aye.settings import needs_setup, sanitize_config
 
 
 @pytest.fixture(autouse=True)
@@ -16,7 +16,7 @@ def _isolate_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    monkeypatch.setattr("vox2ai.accounts.probe_account", lambda: False)
+    monkeypatch.setattr("aye.accounts.probe_account", lambda: False)
     set_secret_store(FallbackStore())
 
 
@@ -55,7 +55,7 @@ def test_auto_detect_env_vars(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_auto_detect_local_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("vox2ai.providers.probe_ollama_model", lambda: "qwen2.5:7b")
+    monkeypatch.setattr("aye.providers.probe_ollama_model", lambda: "qwen2.5:7b")
     cfg = load_config(auto_detect=True, probe_local=True)
     assert cfg.llm.provider == "ollama"
     assert cfg.llm.model == "qwen2.5:7b"

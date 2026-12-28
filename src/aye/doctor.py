@@ -1,0 +1,81 @@
+"""Minimal local environment check for `aye doctor`."""
+
+from __future__ import annotations
+
+import shutil
+import sys
+
+import click
+
+from aye import speech
+from aye.audio_input import list_input_devices
+from aye.config import config_path, load_config
+from aye.providers import is_provider_configured, resolve_base_url, resolve_model
+from aye.screen_context import ocr_available, screen_capture_available
+
+
+def run_doctor() -> None:
+    """Print a concise health check of the local Aye setup."""
+    cfg_file = config_path()
+    cfg = load_config(auto_detect=True, probe_local=True)
+
+    checks: list[tuple[str, bool, str]] = [
+        ("Python", sys.version_info >= (3, 11), sys.version.split()[0]),
+        (
+            "Config",
+            True,
+            f"{cfg_file} ({'exists' if cfg_file.exists() else 'using zero-config defaults'})",
+        ),
+        (
+            "AI Provider",
+            is_provider_configured(cfg.llm),
+            "ChatGPT via Codex CLI"
+            if cfg.llm.provider == "codex"
+            else f"{cfg.llm.provider} / {resolve_model(cfg.llm)} ({resolve_base_url(cfg.llm)})",
+        ),
+    ]
+
+    tts = speech.available()
+    checks.append(("Spoken replies", tts, "local" if tts else "optional (install paplay or aplay)"))
+    gst = bool(shutil.which("gst-launch-1.0") and shutil.which("gst-inspect-1.0"))
+    checks.append(
+        (
+            "Desktop capture tools",
+            gst,
+            "GStreamer installed" if gst else "optional (install GStreamer tools)",
+        )
+    )
+
+    try:
+        devices = list_input_devices()
+        checks.append(("Microphone", bool(devices), f"{len(devices)} input device(s) detected"))
+    except Exception as exc:
+        checks.append(("Microphone", False, str(exc)))
+
+    checks.append(
+        (
+            "Screen capture",
+            screen_capture_available(),
+            "available" if screen_capture_available() else "portal / gnome-screenshot missing",
+        )
+    )
+    checks.append(
+        (
+            "OCR fallback",
+            ocr_available(),
+            "tesseract available" if ocr_available() else "optional (sudo dnf install tesseract)",
+        )
+    )
+    checks.append(
+        (
+            "Clipboard",
+            bool(shutil.which("wl-copy") or shutil.which("xclip")),
+            "wl-clipboard/xclip available"
+            if (shutil.which("wl-copy") or shutil.which("xclip"))
+            else "optional (install wl-clipboard)",
+        )
+    )
+
+    for name, ok, detail in checks:
+        tag = "OK" if ok else "!!"
+        click.echo(f"[{tag}] {name}: {detail}")

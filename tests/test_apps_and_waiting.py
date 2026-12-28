@@ -5,13 +5,13 @@ import pytest
 from test_auto_mode import _loop
 from test_desktop_server import _make_controller
 
-from vox2ai import apps, speech, voice_approval
-from vox2ai.agent import ApprovalRequest
-from vox2ai.agent import loop as agent_loop
-from vox2ai.commands import is_dangerous_target, risky_words
-from vox2ai.llm import MAX_TOOL_STEPS, ToolCall
-from vox2ai.tools import open_target
-from vox2ai.tools.open_target import OpenTargetTool
+from aye import apps, speech, voice_approval
+from aye.agent import ApprovalRequest
+from aye.agent import loop as agent_loop
+from aye.commands import is_dangerous_target, risky_words
+from aye.llm import MAX_TOOL_STEPS, ToolCall
+from aye.tools import open_target
+from aye.tools.open_target import OpenTargetTool
 
 IMAGE = "data:image/png;base64,AAAA"
 
@@ -121,7 +121,7 @@ async def test_shortcut_skips_the_question_and_listens(tmp_path, monkeypatch):
         await asyncio.Future()
 
     monkeypatch.setattr(speech, "speak", forever)
-    monkeypatch.setattr("vox2ai.desktop_server._ECHO_SECONDS", 0)
+    monkeypatch.setattr("aye.desktop_server._ECHO_SECONDS", 0)
     monkeypatch.setattr(controller, "_listen_for_reply", AsyncMock(return_value="Pode"))
     request = ApprovalRequest("run_command", "x", "git push", "medium", "")
     waiting = asyncio.create_task(controller._await_user_approval(request, controller._generation))

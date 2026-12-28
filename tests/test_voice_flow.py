@@ -9,10 +9,10 @@ import pytest_asyncio
 import soundfile as sf
 from test_desktop_server import _make_controller, wait_state
 
-from vox2ai import desktop_server, speech, stt
-from vox2ai.desktop_server import ServerState
-from vox2ai.errors import NoSpeechError
-from vox2ai.recorder import RecordedAudio, StreamingRecorder
+from aye import desktop_server, speech, stt
+from aye.desktop_server import ServerState
+from aye.errors import NoSpeechError
+from aye.recorder import RecordedAudio, StreamingRecorder
 
 
 @pytest_asyncio.fixture
@@ -41,8 +41,8 @@ async def voice(tmp_path, monkeypatch):
     monkeypatch.setattr(desktop_server, "transcribe_samples", transcribe)
     monkeypatch.setattr(desktop_server, "_DRAFT_SECONDS", 0.02)
     monkeypatch.setattr(desktop_server, "_SPEECH_CHECK_SECONDS", 0.005)
-    monkeypatch.setattr("vox2ai.speech.available", lambda: True)
-    monkeypatch.setattr("vox2ai.speech.prepare", lambda *_args: None)
+    monkeypatch.setattr("aye.speech.available", lambda: True)
+    monkeypatch.setattr("aye.speech.prepare", lambda *_args: None)
     monkeypatch.setattr(controller, "_start_prompt_task", AsyncMock())
     controller._config.voice.silence_timeout_ms = 60
     return SimpleNamespace(

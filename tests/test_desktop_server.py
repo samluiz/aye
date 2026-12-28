@@ -10,12 +10,12 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from vox2ai.config import AppConfig, load_config
-from vox2ai.desktop_protocol import BackendEvent, parse_client_command
-from vox2ai.desktop_server import DesktopController, ServerState
-from vox2ai.llm import LLMResponse, ToolCall
-from vox2ai.screen_context import CapturedScreen
-from vox2ai.secrets import FallbackStore, set_secret_store
+from aye.config import AppConfig, load_config
+from aye.desktop_protocol import BackendEvent, parse_client_command
+from aye.desktop_server import DesktopController, ServerState
+from aye.llm import LLMResponse, ToolCall
+from aye.screen_context import CapturedScreen
+from aye.secrets import FallbackStore, set_secret_store
 
 
 @pytest.fixture(autouse=True)
@@ -166,7 +166,7 @@ async def test_capture_screen_and_vision_question_cleans_temp_file(
             image_path=img, mime_type="image/png", width=800, height=600, method="portal"
         )
 
-    monkeypatch.setattr("vox2ai.desktop_server.capture_screen", fake_capture)
+    monkeypatch.setattr("aye.desktop_server.capture_screen", fake_capture)
     monkeypatch.setattr(
         controller._llm,
         "stream",
@@ -228,8 +228,8 @@ async def wait_state(controller, state):
 
 
 async def test_handsfree_restarts_after_playback_and_interrupt(tmp_path, monkeypatch):
-    from vox2ai.recorder import RecordedAudio
-    from vox2ai.stt import TranscriptionResult
+    from aye.recorder import RecordedAudio
+    from aye.stt import TranscriptionResult
 
     controller, events = _make_controller(tmp_path)
     activity = []
@@ -256,17 +256,17 @@ async def test_handsfree_restarts_after_playback_and_interrupt(tmp_path, monkeyp
         finally:
             activity.append("silent")
 
-    monkeypatch.setattr("vox2ai.desktop_server.StreamingRecorder", Recorder)
+    monkeypatch.setattr("aye.desktop_server.StreamingRecorder", Recorder)
     monkeypatch.setattr(
-        "vox2ai.desktop_server.transcribe_audio", lambda *_args: TranscriptionResult("oi", "pt")
+        "aye.desktop_server.transcribe_audio", lambda *_args: TranscriptionResult("oi", "pt")
     )
-    monkeypatch.setattr("vox2ai.speech.available", lambda: True)
-    monkeypatch.setattr("vox2ai.speech._play_clip", speak)
+    monkeypatch.setattr("aye.speech.available", lambda: True)
+    monkeypatch.setattr("aye.speech._play_clip", speak)
     monkeypatch.setattr(
-        "vox2ai.speech._synthesize", lambda text, language, _voice: ((text, language), 1)
+        "aye.speech._synthesize", lambda text, language, _voice: ((text, language), 1)
     )
-    monkeypatch.setattr("vox2ai.speech.prepare", lambda *_args: None)
-    monkeypatch.setattr("vox2ai.desktop_server._ECHO_SECONDS", 0)
+    monkeypatch.setattr("aye.speech.prepare", lambda *_args: None)
+    monkeypatch.setattr("aye.desktop_server._ECHO_SECONDS", 0)
     monkeypatch.setattr(
         controller._llm,
         "stream",
@@ -296,7 +296,7 @@ async def test_desktop_session_image_approval_and_cleanup(tmp_path, monkeypatch,
     desktop = AsyncMock()
     image = "data:image/png;base64,AAAA"
     desktop.execute.side_effect = [image, "Desktop step completed."]
-    monkeypatch.setattr("vox2ai.desktop_server.DesktopControl", lambda **_kwargs: desktop)
+    monkeypatch.setattr("aye.desktop_server.DesktopControl", lambda **_kwargs: desktop)
     responses = [
         LLMResponse(tool_calls=[ToolCall("a", "screen", {})]),
         LLMResponse(tool_calls=[ToolCall("b", "mouse", {"action": "click", "x": 4, "y": 8})]),
@@ -331,7 +331,7 @@ async def test_task_approval_covers_desktop_steps_only_until_the_request_ends(
     controller, events = _make_controller(tmp_path)
     desktop = AsyncMock()
     desktop.execute.return_value = "Desktop step completed."
-    monkeypatch.setattr("vox2ai.desktop_server.DesktopControl", lambda **_kwargs: desktop)
+    monkeypatch.setattr("aye.desktop_server.DesktopControl", lambda **_kwargs: desktop)
     click = {"action": "click", "x": 4, "y": 8}
     responses = [
         LLMResponse(tool_calls=[ToolCall("a", "screen", {})]),
@@ -374,10 +374,10 @@ async def test_real_authenticated_socket_and_early_stream(tmp_path, monkeypatch)
     import websockets
     from websockets.exceptions import InvalidStatus
 
-    from vox2ai.desktop_server import DesktopServer
+    from aye.desktop_server import DesktopServer
 
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
-    monkeypatch.setattr("vox2ai.desktop_server.list_input_devices", lambda: [])
+    monkeypatch.setattr("aye.desktop_server.list_input_devices", lambda: [])
     config = AppConfig()
     config.server.port = 0
     config.llm.api_key = "mock"
@@ -394,7 +394,7 @@ async def test_real_authenticated_socket_and_early_stream(tmp_path, monkeypatch)
     try:
         port = server._server.sockets[0].getsockname()[1]
         url = f"ws://127.0.0.1:{port}"
-        path = tmp_path / "vox2ai" / "token"
+        path = tmp_path / "aye" / "token"
         assert path.stat().st_mode & 0o777 == 0o600
         with pytest.raises(InvalidStatus) as exc:
             await websockets.connect(url)
@@ -418,12 +418,12 @@ async def test_real_authenticated_socket_and_early_stream(tmp_path, monkeypatch)
 async def test_real_gjs_connection(tmp_path, monkeypatch):
     import shutil
 
-    from vox2ai.desktop_server import DesktopServer
+    from aye.desktop_server import DesktopServer
 
     if not shutil.which("gjs"):
         pytest.skip("GNOME JavaScript runtime unavailable")
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
-    monkeypatch.setattr("vox2ai.desktop_server.list_input_devices", lambda: [])
+    monkeypatch.setattr("aye.desktop_server.list_input_devices", lambda: [])
     cfg = AppConfig()
     cfg.server.port = 0
     server = DesktopServer(cfg)
@@ -476,7 +476,7 @@ async def test_codex_uses_shared_approval_gate(tmp_path, monkeypatch):
         on_delta("Stopped")
         return "Stopped"
 
-    monkeypatch.setattr("vox2ai.accounts.run_account", account)
+    monkeypatch.setattr("aye.accounts.run_account", account)
     await controller.handle_command('{"type":"submit_prompt","text":"save"}')
     task = controller._active_task
     await wait_state(controller, ServerState.APPROVAL_REQUIRED)
@@ -498,7 +498,7 @@ async def test_subscription_dispatch(tmp_path, monkeypatch, provider):
         delta("ok")
         return "ok"
 
-    monkeypatch.setattr("vox2ai.subscriptions.run_subscription", reply)
+    monkeypatch.setattr("aye.subscriptions.run_subscription", reply)
     await controller.handle_command('{"type":"submit_prompt","text":"test"}')
     await controller._active_task
     assert any(e["type"] == "answer_done" and e["text"] == "ok" for e in events)
@@ -524,7 +524,7 @@ async def test_live_voice_lifecycle(tmp_path, monkeypatch, mode, var):
         finally:
             stopped.set()
 
-    monkeypatch.setattr("vox2ai.live_voice.run_live", live)
+    monkeypatch.setattr("aye.live_voice.run_live", live)
     await controller.handle_command('{"type":"start_conversation"}')
     await wait_state(controller, ServerState.SPEAKING)
     await controller.handle_command('{"type":"cancel"}')
@@ -534,8 +534,8 @@ async def test_live_voice_lifecycle(tmp_path, monkeypatch, mode, var):
 
 
 def test_provider_switch_does_not_forward_credentials(monkeypatch):
-    from vox2ai.desktop_server import apply_settings_patch
-    from vox2ai.providers import resolve_api_key
+    from aye.desktop_server import apply_settings_patch
+    from aye.providers import resolve_api_key
 
     monkeypatch.setenv("OPENAI_API_KEY", "private")
     cfg = AppConfig()

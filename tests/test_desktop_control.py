@@ -14,10 +14,10 @@ from unittest.mock import AsyncMock
 import pytest
 from dbus_next import MessageType, Variant
 
-from vox2ai import desktop_control, desktop_portal
-from vox2ai.desktop_control import DESKTOP_TOOLS, DesktopControl
-from vox2ai.desktop_portal import REQUEST, SESSION, PortalSession
-from vox2ai.secrets import FallbackStore
+from aye import desktop_control, desktop_portal
+from aye.desktop_control import DESKTOP_TOOLS, DesktopControl
+from aye.desktop_portal import REQUEST, SESSION, PortalSession
+from aye.secrets import FallbackStore
 
 
 def png(width: int = 100, height: int = 50) -> bytes:

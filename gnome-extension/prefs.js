@@ -1,4 +1,4 @@
-// Single-page, plug-and-play GNOME Preferences for vox2ai
+// Single-page, plug-and-play GNOME Preferences for Aye
 // Talks directly to the local WebSocket backend so config.toml stays the single source of truth.
 
 import Adw from 'gi://Adw';
@@ -61,12 +61,12 @@ function runSystemctl(args) {
     });
 }
 
-export default class Vox2aiPreferences extends ExtensionPreferences {
+export default class AyePreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
         window.set_default_size(600, 660);
 
-        const page = new Adw.PreferencesPage({title: _('vox2ai'), icon_name: 'preferences-system-symbolic'});
+        const page = new Adw.PreferencesPage({title: _('Aye'), icon_name: 'preferences-system-symbolic'});
         window.add(page);
 
         let connection = null;
@@ -344,7 +344,7 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
 
         const shortcutRow = new Adw.SwitchRow({
             title: _('Global Shortcut (Ctrl+Space)'),
-            subtitle: _('Open vox2ai and start listening from anywhere.'),
+            subtitle: _('Open Aye and start listening from anywhere.'),
         });
         settings.bind('shortcut-enabled', shortcutRow, 'active', Gio.SettingsBindFlags.DEFAULT);
         desktopGroup.add(shortcutRow);
@@ -364,8 +364,8 @@ export default class Vox2aiPreferences extends ExtensionPreferences {
         const restartBtn = new Gtk.Button({label: _('Restart'), valign: Gtk.Align.CENTER});
         restartBtn.connect('clicked', async () => {
             serviceRow.set_subtitle(_('Restarting…'));
-            await runSystemctl(['restart', 'vox2ai.service']);
-            const st = await runSystemctl(['is-active', 'vox2ai.service']);
+            await runSystemctl(['restart', 'aye.service']);
+            const st = await runSystemctl(['is-active', 'aye.service']);
             serviceRow.set_subtitle(st.ok ? _('Running') : _('Stopped'));
             connectWs();
         });

@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from vox2ai import stt
+from aye import stt
 
 
 @pytest.mark.parametrize(("rate", "channels"), [(16000, 1), (48000, 2)])

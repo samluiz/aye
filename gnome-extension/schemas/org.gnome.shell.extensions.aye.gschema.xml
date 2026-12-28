@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.aye"
+          path="/org/gnome/shell/extensions/aye/">
+
+    <key name="shortcut-enabled" type="b">
+      <default>true</default>
+      <summary>Global shortcut enabled</summary>
+      <description>Enable the global shortcut to open Aye and start voice input.</description>
+    </key>
+
+    <key name="activate-shortcut" type="as">
+      <default><![CDATA[["<Control>space"]]]></default>
+      <summary>Activate Aye</summary>
+      <description>Global keyboard shortcut to activate Aye.</description>
+    </key>
+
+    <key name="emergency-stop-shortcut" type="as">
+      <default><![CDATA[["<Control><Shift>Escape"]]]></default>
+      <summary>Stop Aye immediately</summary>
+      <description>Cancel the current task, end voice, and revoke desktop access.</description>
+    </key>
+
+    <key name="backend-port" type="i">
+      <default>8765</default>
+      <summary>Backend WebSocket port</summary>
+      <description>Local port for the Aye Python backend service.</description>
+      <range min="1024" max="65535"/>
+    </key>
+
+    <key name="sound-feedback" type="b">
+      <default>true</default>
+      <summary>Sound feedback</summary>
+      <description>Play subtle system sounds when recording starts or stops.</description>
+    </key>
+
+  </schema>
+</schemalist>

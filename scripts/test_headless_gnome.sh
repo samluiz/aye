@@ -14,15 +14,15 @@ exec timeout 40s bwrap --unshare-net --unshare-pid --die-with-parent \
   --setenv PYTHONPATH "$PWD/src:$packages" -- bash -eu -c '
     mkdir -m700 /tmp/rt
     mkdir -p /tmp/.local/share/gnome-shell/extensions
-    cp -r gnome-extension /tmp/.local/share/gnome-shell/extensions/vox2ai@samluiz.com
+    cp -r gnome-extension /tmp/.local/share/gnome-shell/extensions/aye@samluiz.com
     exec dbus-run-session -- bash -eu -c "$1" _ "$2"
   ' _ '
     export DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS WAYLAND_DISPLAY=wayland-0
     dbus-update-activation-environment WAYLAND_DISPLAY DBUS_SYSTEM_BUS_ADDRESS
-    gsettings set org.gnome.shell enabled-extensions "[\"vox2ai@samluiz.com\"]"
+    gsettings set org.gnome.shell enabled-extensions "[\"aye@samluiz.com\"]"
     "$1" scripts/headless_backend.py &
     backend=$!
-    until test -s /tmp/rt/vox2ai/token; do kill -0 "$backend"; sleep .1; done
+    until test -s /tmp/rt/aye/token; do kill -0 "$backend"; sleep .1; done
     gnome-shell --wayland --no-x11 --headless --virtual-monitor 1280x800 >/tmp/log 2>&1 &
     shell=$!
     for attempt in {1..100}; do
@@ -30,8 +30,8 @@ exec timeout 40s bwrap --unshare-net --unshare-pid --die-with-parent \
       kill -0 "$shell" || break
       sleep .2
     done
-    grep -E "SMOKE|vox2ai|JS ERROR|CRITICAL" /tmp/log || true
+    grep -E "SMOKE|aye|JS ERROR|CRITICAL" /tmp/log || true
     grep -Fq "SMOKE delta" /tmp/log
     grep -Fq "SMOKE complete" /tmp/log
-    ! grep -Eq "JS ERROR|CRITICAL|\\[vox2ai\\].*error" /tmp/log
+    ! grep -Eq "JS ERROR|CRITICAL|\\[aye\\].*error" /tmp/log
   ' "$python"

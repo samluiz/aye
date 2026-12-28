@@ -1,94 +1,94 @@
-/* vox2ai GNOME Shell Extension — assistant widget styles */
+/* Aye GNOME Shell Extension — assistant widget styles */
 
 /* ── Panel indicator ──────────────────────────────── */
 
-.vox2ai-panel-icon {
+.aye-panel-icon {
   margin: 0 4px;
   color: rgba(244, 247, 250, 0.96);
 }
 
-.vox2ai-panel-icon-idle {
+.aye-panel-icon-idle {
   color: rgba(244, 247, 250, 0.96);
 }
 
-.vox2ai-panel-icon-recording {
+.aye-panel-icon-recording {
   color: #4ade80;
 }
 
-.vox2ai-panel-icon-error {
+.aye-panel-icon-error {
   color: #ff5a64;
 }
 
-.vox2ai-panel-icon-pending {
+.aye-panel-icon-pending {
   color: rgba(244, 247, 250, 0.62);
 }
 
 /* ── Assistant popover widget ─────────────────────── */
 
-.vox2ai-item {
+.aye-item {
   padding: 0;
   background-color: transparent;
 }
 
-.vox2ai-item:hover {
+.aye-item:hover {
   background-color: rgba(255, 255, 255, 0.02);
 }
 
-.vox2ai-item:selected {
+.aye-item:selected {
   background-color: rgba(255, 255, 255, 0.02);
 }
 
-.vox2ai-shell {
+.aye-shell {
   width: 440px;
   max-height: 760px;
   padding: 14px;
 }
 
-.vox2ai-scroll {
+.aye-scroll {
   max-height: 520px;
 }
 
-.vox2ai-answer-scroll {
+.aye-answer-scroll {
   max-height: 420px;
   min-height: 0;
 }
 
-.vox2ai-answer-content {
+.aye-answer-content {
   spacing: 8px;
 }
 
-.vox2ai-header {
+.aye-header {
   min-height: 32px;
 }
 
-.vox2ai-title {
+.aye-title {
   font-size: 15px;
   font-weight: 700;
   color: #ffffff;
 }
 
-.vox2ai-status {
+.aye-status {
   font-size: 13px;
   color: rgba(255, 255, 255, 0.55);
 }
 
-.vox2ai-pill-button {
+.aye-pill-button {
   border-radius: 8px;
   padding: 4px 9px;
   min-height: 26px;
 }
 
-.vox2ai-pill-button:hover {
+.aye-pill-button:hover {
   background: rgba(255, 255, 255, 0.04);
 }
 
-.vox2ai-pill-label {
+.aye-pill-label {
   font-size: 12px;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.88);
 }
 
-.vox2ai-overflow-button {
+.aye-overflow-button {
   border-radius: 999px;
   padding: 4px 8px;
   font-size: 14px;
@@ -99,20 +99,20 @@
   min-height: 24px;
 }
 
-.vox2ai-overflow-button:hover {
+.aye-overflow-button:hover {
   background: rgba(255, 255, 255, 0.1);
   color: rgba(255, 255, 255, 0.8);
 }
 
-.vox2ai-input-container {
+.aye-input-container {
   border-radius: 22px;
   background-color: rgba(255, 255, 255, 0.08);
   padding: 6px 6px 6px 8px;
 }
 
-.vox2ai-prompt-input,
-.vox2ai-prompt-input:hover,
-.vox2ai-prompt-input:focus {
+.aye-prompt-input,
+.aye-prompt-input:hover,
+.aye-prompt-input:focus {
   padding: 4px 8px;
   border: none;
   box-shadow: none;
@@ -121,40 +121,40 @@
   font-size: 14px;
 }
 
-.vox2ai-icon-button {
+.aye-icon-button {
   width: 32px;
   height: 32px;
   border-radius: 16px;
   color: rgba(255, 255, 255, 0.8);
 }
 
-.vox2ai-icon-button:hover,
-.vox2ai-icon-button:focus {
+.aye-icon-button:hover,
+.aye-icon-button:focus {
   background-color: rgba(255, 255, 255, 0.1);
   color: #ffffff;
 }
 
-.vox2ai-icon-button:checked {
+.aye-icon-button:checked {
   background-color: #ff5a64;
   color: #ffffff;
 }
 
-.vox2ai-icon-button:insensitive {
+.aye-icon-button:insensitive {
   color: rgba(255, 255, 255, 0.3);
 }
 
-.vox2ai-send,
-.vox2ai-send:hover,
-.vox2ai-send:focus {
+.aye-send,
+.aye-send:hover,
+.aye-send:focus {
   background-color: -st-accent-color;
   color: -st-accent-fg-color;
 }
 
-.vox2ai-send:insensitive {
+.aye-send:insensitive {
   background-color: rgba(255, 255, 255, 0.08);
 }
 
-.vox2ai-toggle {
+.aye-toggle {
   border-radius: 16px;
   padding: 7px 14px;
   font-size: 13px;
@@ -163,30 +163,30 @@
   background-color: rgba(255, 255, 255, 0.08);
 }
 
-.vox2ai-toggle-box {
+.aye-toggle-box {
   spacing: 8px;
 }
 
-.vox2ai-toggle:hover,
-.vox2ai-toggle:focus {
+.aye-toggle:hover,
+.aye-toggle:focus {
   background-color: rgba(255, 255, 255, 0.15);
 }
 
-.vox2ai-toggle:checked {
+.aye-toggle:checked {
   background-color: -st-accent-color;
   color: -st-accent-fg-color;
 }
 
-.vox2ai-toggle:insensitive {
+.aye-toggle:insensitive {
   color: rgba(255, 255, 255, 0.35);
 }
 
-.vox2ai-composer-btn-label {
+.aye-composer-btn-label {
   font-size: 10px;
   font-weight: 500;
 }
 
-.vox2ai-utility-button {
+.aye-utility-button {
   border-radius: 999px;
   padding: 4px 6px;
   font-size: 13px;
@@ -197,22 +197,22 @@
   min-height: 24px;
 }
 
-.vox2ai-utility-button:hover {
+.aye-utility-button:hover {
   background: rgba(255, 255, 255, 0.06);
   color: rgba(255, 255, 255, 0.7);
 }
 
-.vox2ai-state-box {
+.aye-state-box {
   padding: 2px 0;
 }
 
-.vox2ai-hint {
+.aye-hint {
   font-size: 13px;
   color: rgba(255, 255, 255, 0.5);
   padding: 0;
 }
 
-.vox2ai-state-message {
+.aye-state-message {
   font-size: 12px;
   color: rgba(255, 255, 255, 0.55);
   padding: 6px 0;
@@ -220,7 +220,7 @@
 
 /* ── Text input ───────────────────────────────────── */
 
-.vox2ai-entry {
+.aye-entry {
   padding: 8px 10px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.08);
@@ -229,29 +229,29 @@
   min-height: 20px;
 }
 
-.vox2ai-entry:focus {
+.aye-entry:focus {
   background: rgba(255, 255, 255, 0.14);
 }
 
-.vox2ai-entry StLabel {
+.aye-entry StLabel {
   color: rgba(255, 255, 255, 0.4);
 }
 
 /* ── Waveform ─────────────────────────────────────── */
 
-.vox2ai-waveform {
+.aye-waveform {
   min-height: 32px;
   padding: 4px 0 2px;
 }
 
-.vox2ai-waveform-bar {
+.aye-waveform-bar {
   width: 4px;
   border-radius: 2px;
   background: #4ade80;
   min-height: 4px;
 }
 
-.vox2ai-listening-label {
+.aye-listening-label {
   font-size: 13px;
   color: rgba(255, 255, 255, 0.55);
   padding: 2px 0;
@@ -259,21 +259,21 @@
 
 /* ── Transcript / answer ──────────────────────────── */
 
-.vox2ai-partial {
+.aye-partial {
   font-size: 12px;
   color: rgba(255, 255, 255, 0.42);
   font-style: italic;
   padding: 2px 0;
 }
 
-.vox2ai-message-label {
+.aye-message-label {
   font-size: 10px;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.35);
   padding: 4px 0 2px;
 }
 
-.vox2ai-message-user {
+.aye-message-user {
   font-size: 14px;
   color: rgba(255, 255, 255, 0.82);
   padding: 8px 12px;
@@ -281,66 +281,66 @@
   background-color: rgba(255, 255, 255, 0.08);
 }
 
-.vox2ai-message-assistant {
+.aye-message-assistant {
   font-size: 14px;
   color: rgba(255, 255, 255, 0.9);
 }
 
-.vox2ai-markdown-view {
+.aye-markdown-view {
   padding: 0;
 }
 
-.vox2ai-markdown-paragraph {
+.aye-markdown-paragraph {
   font-size: 14px;
   line-height: 1.45;
   color: rgba(255, 255, 255, 0.9);
 }
 
-.vox2ai-markdown-list {
+.aye-markdown-list {
   padding: 1px 0 2px;
 }
 
-.vox2ai-markdown-list-row {
+.aye-markdown-list-row {
   padding: 1px 0;
 }
 
-.vox2ai-markdown-list-marker {
+.aye-markdown-list-marker {
   min-width: 16px;
   font-size: 14px;
   color: rgba(255, 255, 255, 0.45);
 }
 
-.vox2ai-markdown-list-item {
+.aye-markdown-list-item {
   font-size: 14px;
   line-height: 1.4;
   color: rgba(255, 255, 255, 0.88);
 }
 
-.vox2ai-code-block {
+.aye-code-block {
   padding: 8px;
   border-radius: 9px;
   background: rgba(255, 255, 255, 0.06);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
 }
 
-.vox2ai-code-header {
+.aye-code-header {
   padding: 0 0 2px;
 }
 
-.vox2ai-code-language {
+.aye-code-language {
   font-size: 9px;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.36);
 }
 
-.vox2ai-code-text {
+.aye-code-text {
   font-family: monospace;
   font-size: 12px;
   line-height: 1.35;
   color: rgba(255, 255, 255, 0.9);
 }
 
-.vox2ai-code-copy-button {
+.aye-code-copy-button {
   padding: 3px 7px;
   border-radius: 6px;
   font-size: 12px;
@@ -349,27 +349,27 @@
   background: rgba(255, 255, 255, 0.08);
 }
 
-.vox2ai-code-copy-button:hover {
+.aye-code-copy-button:hover {
   color: rgba(255, 255, 255, 0.94);
   background: rgba(255, 255, 255, 0.15);
 }
 
-.vox2ai-command-card-actions {
+.aye-command-card-actions {
   padding-top: 2px;
 }
 
-.vox2ai-stream-cursor {
+.aye-stream-cursor {
   font-size: 11px;
   color: #8b9cff;
 }
 
-.vox2ai-recent-item {
+.aye-recent-item {
   padding: 7px 8px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.045);
 }
 
-.vox2ai-processing-label {
+.aye-processing-label {
   font-size: 13px;
   color: rgba(255, 255, 255, 0.55);
   padding: 4px 0;
@@ -377,20 +377,20 @@
 
 /* ── Command approval ─────────────────────────────── */
 
-.vox2ai-approval {
+.aye-approval {
   background: rgba(255, 255, 255, 0.05);
   border-radius: 10px;
   padding: 10px 12px;
 }
 
-.vox2ai-command-text {
+.aye-command-text {
   font-family: monospace;
   font-size: 12px;
   color: rgba(255, 255, 255, 0.9);
   padding: 4px 0;
 }
 
-.vox2ai-command-output {
+.aye-command-output {
   font-family: monospace;
   font-size: 12px;
   color: rgba(255, 255, 255, 0.78);
@@ -399,33 +399,33 @@
   background: rgba(255, 255, 255, 0.045);
 }
 
-.vox2ai-command-output-error {
+.aye-command-output-error {
   color: #ffb7aa;
 }
 
-.vox2ai-risk {
+.aye-risk {
   font-size: 12px;
   font-weight: 600;
   padding: 3px 0;
 }
 
-.vox2ai-risk-low {
+.aye-risk-low {
   color: #4ade80;
 }
-.vox2ai-risk-medium {
+.aye-risk-medium {
   color: #facc15;
 }
-.vox2ai-risk-high {
+.aye-risk-high {
   color: #ff5a64;
 }
 
-.vox2ai-detail {
+.aye-detail {
   font-size: 12px;
   color: rgba(255, 255, 255, 0.5);
   padding: 1px 0;
 }
 
-.vox2ai-copy-feedback {
+.aye-copy-feedback {
   font-size: 12px;
   font-weight: 600;
   color: #4ade80;
@@ -434,51 +434,51 @@
 
 /* ── Buttons ──────────────────────────────────────── */
 
-.vox2ai-button {
+.aye-button {
   padding: 7px 14px;
   border-radius: 16px;
   font-size: 13px;
   font-weight: 600;
 }
 
-.vox2ai-button-row {
+.aye-button-row {
   padding-top: 4px;
 }
 
-.vox2ai-primary-button {
+.aye-primary-button {
   background-color: -st-accent-color;
   color: -st-accent-fg-color;
 }
 
-.vox2ai-primary-button:hover {
+.aye-primary-button:hover {
   box-shadow: inset 0 0 0 100px rgba(255, 255, 255, 0.1);
 }
 
-.vox2ai-record-button {
+.aye-record-button {
   background: #4ade80;
   color: #07130b;
 }
 
-.vox2ai-record-button:hover {
+.aye-record-button:hover {
   background: #68f093;
 }
 
-.vox2ai-secondary-button {
+.aye-secondary-button {
   background: rgba(255, 255, 255, 0.08);
   color: rgba(255, 255, 255, 0.8);
 }
 
-.vox2ai-secondary-button:hover {
+.aye-secondary-button:hover {
   background: rgba(255, 255, 255, 0.15);
 }
 
 /* ── Chat timeline ───────────────────────────── */
 
-.vox2ai-chat-timeline {
+.aye-chat-timeline {
   padding: 0;
 }
 
-.vox2ai-screen-attachment {
+.aye-screen-attachment {
   margin: 2px 0 5px;
   padding: 6px;
   border-radius: 7px;
@@ -486,12 +486,12 @@
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
 }
 
-.vox2ai-screen-preview {
+.aye-screen-preview {
   border-radius: 5px;
   background: rgba(255, 255, 255, 0.06);
 }
 
-.vox2ai-screen-preview-fallback {
+.aye-screen-preview-fallback {
   min-width: 42px;
   min-height: 42px;
   padding: 10px;
@@ -499,22 +499,22 @@
   background: rgba(255, 255, 255, 0.06);
 }
 
-.vox2ai-screen-attachment-details {
+.aye-screen-attachment-details {
   padding: 2px 0;
 }
 
-.vox2ai-screen-attachment-title {
+.aye-screen-attachment-title {
   font-size: 12px;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.88);
 }
 
-.vox2ai-screen-attachment-subtitle {
+.aye-screen-attachment-subtitle {
   font-size: 10px;
   color: rgba(255, 255, 255, 0.5);
 }
 
-.vox2ai-jump-latest-btn {
+.aye-jump-latest-btn {
   border-radius: 12px;
   padding: 5px 11px;
   margin: 6px auto;
@@ -524,7 +524,7 @@
   background: rgba(139, 156, 255, 0.16);
 }
 
-.vox2ai-jump-latest-btn:hover {
+.aye-jump-latest-btn:hover {
   background: rgba(139, 156, 255, 0.28);
   color: rgba(255, 255, 255, 0.95);
 }
@@ -533,7 +533,7 @@
 
 /* ── Inline command card ─────────────────────── */
 
-.vox2ai-command-card {
+.aye-command-card {
   margin: 6px 0;
   padding: 8px 10px;
   border-radius: 10px;
@@ -541,23 +541,23 @@
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
 }
 
-.vox2ai-command-card-code {
+.aye-command-card-code {
   padding: 6px 8px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.06);
 }
 
-.vox2ai-command-card-text {
+.aye-command-card-text {
   font-family: monospace;
   font-size: 11px;
   color: rgba(255, 255, 255, 0.9);
 }
 
-.vox2ai-command-card-meta {
+.aye-command-card-meta {
   padding: 2px 0;
 }
 
-.vox2ai-safe-badge {
+.aye-safe-badge {
   font-size: 10px;
   font-weight: 600;
   color: #4ade80;
@@ -566,7 +566,7 @@
   background: rgba(74, 222, 128, 0.1);
 }
 
-.vox2ai-unsafe-badge {
+.aye-unsafe-badge {
   font-size: 10px;
   font-weight: 600;
   color: #facc15;
@@ -575,64 +575,64 @@
   background: rgba(250, 204, 21, 0.1);
 }
 
-.vox2ai-command-card-actions {
+.aye-command-card-actions {
   padding-top: 2px;
 }
 
-.vox2ai-command-card-progress {
+.aye-command-card-progress {
   padding: 6px 0;
 }
 
-.vox2ai-progress-check {
+.aye-progress-check {
   font-size: 13px;
   color: #4ade80;
 }
 
-.vox2ai-progress-fail {
+.aye-progress-fail {
   font-size: 13px;
   color: #ff5a64;
 }
 
-.vox2ai-steps {
+.aye-steps {
   margin: 2px 0 2px 4px;
 }
 
-.vox2ai-steps-line {
+.aye-steps-line {
   width: 1px;
   background-color: rgba(255, 255, 255, 0.16);
 }
 
-.vox2ai-step {
+.aye-step {
   padding: 3px 6px;
   border-radius: 6px;
 }
 
-.vox2ai-step:hover, .vox2ai-step:focus {
+.aye-step:hover, .aye-step:focus {
   background-color: rgba(255, 255, 255, 0.06);
 }
 
-.vox2ai-step-row {
+.aye-step-row {
   spacing: 7px;
 }
 
-.vox2ai-step-icon {
+.aye-step-icon {
   icon-size: 12px;
   color: rgba(255, 255, 255, 0.4);
 }
 
-.vox2ai-step-label {
+.aye-step-label {
   font-size: 12px;
   color: rgba(255, 255, 255, 0.5);
 }
 
-.vox2ai-step-failed {
+.aye-step-failed {
   font-size: 11px;
   color: #ffb7aa;
 }
 
 /* ── Error ────────────────────────────────────────── */
 
-.vox2ai-error {
+.aye-error {
   font-size: 13px;
   color: #ff8a8a;
   padding: 4px 0;
@@ -640,21 +640,21 @@
 
 /* ── Desktop control indicator ────────────────────── */
 
-.vox2ai-frame {
+.aye-frame {
   border: 4px solid #ff7800;
 }
 
-.vox2ai-frame-waiting {
+.aye-frame-waiting {
   border-color: -st-accent-color;
 }
 
-.vox2ai-panel-label {
+.aye-panel-label {
   margin: 0 6px 0 2px;
   font-weight: bold;
   color: #ff9a3c;
 }
 
-.vox2ai-wait-card {
+.aye-wait-card {
   padding: 18px;
   border-radius: 18px;
   background-color: #36363a;
@@ -662,14 +662,14 @@
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
 }
 
-.vox2ai-wait-text {
+.aye-wait-text {
   font-size: 15px;
   font-weight: bold;
   color: #ffffff;
   margin-bottom: 6px;
 }
 
-.vox2ai-wait-buttons {
+.aye-wait-buttons {
   spacing: 8px;
   margin-top: 14px;
 }

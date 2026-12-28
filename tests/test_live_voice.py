@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from vox2ai import live_voice
+from aye import live_voice
 
 _PCM = b"\x01\x02\x03\x04"
 _ENCODED = "AQIDBA=="

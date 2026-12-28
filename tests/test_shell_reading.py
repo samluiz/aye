@@ -1,6 +1,6 @@
 import pytest
 
-from vox2ai.commands import is_dangerous_command
+from aye.commands import is_dangerous_command
 
 
 @pytest.mark.parametrize(

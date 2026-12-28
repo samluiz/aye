@@ -2,7 +2,7 @@ import Gtk from 'gi://Gtk?version=4.0';
 import Gdk from 'gi://Gdk?version=4.0';
 import GLib from 'gi://GLib';
 
-const app = new Gtk.Application({application_id: 'org.example.Vox2aiInputTest'});
+const app = new Gtk.Application({application_id: 'org.example.AyeInputTest'});
 app.connect('activate', () => {
     const window = new Gtk.ApplicationWindow({application: app, title: 'Disposable input target'});
     const overlay = new Gtk.Overlay();

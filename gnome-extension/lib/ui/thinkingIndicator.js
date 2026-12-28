@@ -5,7 +5,7 @@ import GLib from "gi://GLib";
 export class ThinkingIndicator {
   constructor({
     label = "Thinking",
-    styleClass = "vox2ai-processing-label",
+    styleClass = "aye-processing-label",
   } = {}) {
     this._baseText = label;
     this._step = 0;

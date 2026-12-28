@@ -2,10 +2,10 @@ import asyncio
 import json
 from pathlib import Path
 
-from vox2ai.config import AppConfig
-from vox2ai.desktop_server import DesktopServer
+from aye.config import AppConfig
+from aye.desktop_server import DesktopServer
 
-file = Path("/tmp/.local/share/gnome-shell/extensions/vox2ai@samluiz.com/extension.js")
+file = Path("/tmp/.local/share/gnome-shell/extensions/aye@samluiz.com/extension.js")
 if Path.home() != Path("/tmp") or not Path("/tmp/rt").is_dir():
     raise SystemExit("Run scripts/test_headless_gnome.sh in the repository.")
 file.write_text(

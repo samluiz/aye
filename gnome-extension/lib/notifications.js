@@ -13,7 +13,7 @@ export const Notifications = class Notifications {
                 return;
             Main.notify(title, body || '');
         } catch (e) {
-            log(`[vox2ai] notification error: ${e}`);
+            log(`[aye] notification error: ${e}`);
         }
     }
 };
