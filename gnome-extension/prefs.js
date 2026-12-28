@@ -20,13 +20,13 @@ const PROVIDERS = [
     {id: 'openrouter', label: 'OpenRouter', needsKey: true},
     {id: 'ollama', label: N_('Ollama (Local)'), hint: N_('Runs on this computer.')},
     {id: 'lmstudio', label: N_('LM Studio (Local)'), hint: N_('Runs on this computer.')},
-    {id: 'custom', label: N_('Custom OpenAI-Compatible'), needsKey: true},
+    {id: 'custom', label: N_('Custom'), needsKey: true, hint: N_('Any API compatible with OpenAI.')},
 ];
 const AUTOMATIC = {id: '', label: N_('Automatic')};
 const OTHER = {id: null, label: N_('Other…')};
 
 const WHISPER_MODELS = ['parakeet', 'tiny', 'base', 'small', 'medium'];
-const WHISPER_LABELS = [N_('Fast (recommended)'), 'Whisper tiny', 'Whisper base', 'Whisper small', 'Whisper medium'];
+const WHISPER_LABELS = [N_('Fast'), 'Whisper tiny', 'Whisper base', 'Whisper small', 'Whisper medium'];
 const LANGUAGES = [
     {id: 'auto', label: N_('Auto-detect')},
     {id: 'en', label: N_('English')},
@@ -297,7 +297,7 @@ export default class AyePreferences extends ExtensionPreferences {
 
         const whisperRow = new Adw.ComboRow({
             title: _('Speech Recognition'),
-            subtitle: _('Fast covers 25 European languages. Others use Whisper small.'),
+            subtitle: _('Fast is recommended and covers 25 European languages. Others use Whisper small.'),
             model: Gtk.StringList.new(WHISPER_LABELS.map(_)),
         });
         voiceGroup.add(whisperRow);
@@ -379,12 +379,15 @@ export default class AyePreferences extends ExtensionPreferences {
         });
 
         // ── 3. Safety ─────────────────────────────────────────
-        const safetyGroup = new Adw.PreferencesGroup({title: _('Safety')});
+        const safetyGroup = new Adw.PreferencesGroup({
+            title: _('Safety'),
+            description: _('Blocked commands never run. Requests made by voice are confirmed by voice.'),
+        });
         page.add(safetyGroup);
 
         const approvalRow = new Adw.ComboRow({
             title: _('Command Approval'),
-            subtitle: _('Blocked commands never run. Requests made by voice are confirmed by voice.'),
+            use_subtitle: true, // The options are too long for the end of the row.
             model: Gtk.StringList.new(APPROVAL_MODES.map(m => _(m.label))),
         });
         safetyGroup.add(approvalRow);

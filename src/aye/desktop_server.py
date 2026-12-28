@@ -240,7 +240,9 @@ class DesktopController:
         return SettingsEvent(
             config=sanitize_config(self._config),
             audio_devices=devices,
-            voices=[{"id": key, "label": voice.label} for key, voice in speech.VOICES.items()],
+            voices=[
+                {"id": key, "label": shown(voice.label)} for key, voice in speech.VOICES.items()
+            ],
             capabilities={
                 "voice": bool(devices),
                 "tts": self._config.voice.mode != "local" or speech.available(),

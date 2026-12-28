@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from aye.errors import AudioError
+from aye.i18n import T
 
 if TYPE_CHECKING:
     from numpy import float32
@@ -42,9 +43,9 @@ class Voice:
 
 # The first one is the default. The user picked these by ear in Brazilian Portuguese.
 VOICES = {
-    "f1": Voice("Female", "F1"),
-    "m4": Voice("Male 1", "M4"),
-    "m5": Voice("Male 2", "M5"),
+    "f1": Voice(T("Female"), "F1"),
+    "m4": Voice(T("Male 1"), "M4"),
+    "m5": Voice(T("Male 2"), "M5"),
 }
 
 

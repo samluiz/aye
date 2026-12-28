@@ -362,8 +362,12 @@ msgid "LM Studio (Local)"
 msgstr "LM Studio (local)"
 
 #: gnome-extension/prefs.js
-msgid "Custom OpenAI-Compatible"
-msgstr "Outro compatível com OpenAI"
+msgid "Any API compatible with OpenAI."
+msgstr "Qualquer API compatível com a da OpenAI."
+
+#: gnome-extension/prefs.js
+msgid "Custom"
+msgstr "Personalizado"
 
 #: gnome-extension/prefs.js
 msgid "Automatic"
@@ -374,12 +378,12 @@ msgid "Other…"
 msgstr "Outro…"
 
 #: gnome-extension/prefs.js
-msgid "Fast (recommended)"
-msgstr "Rápido (recomendado)"
+msgid "Fast"
+msgstr "Rápido"
 
 #: gnome-extension/prefs.js
 msgid "Auto-detect"
-msgstr "Detectar automaticamente"
+msgstr "Automático"
 
 #: gnome-extension/prefs.js
 msgid "English"
@@ -506,8 +510,8 @@ msgid "Speech Recognition"
 msgstr "Reconhecimento de fala"
 
 #: gnome-extension/prefs.js
-msgid "Fast covers 25 European languages. Others use Whisper small."
-msgstr "O rápido cobre 25 idiomas europeus. Os outros usam o Whisper small."
+msgid "Fast is recommended and covers 25 European languages. Others use Whisper small."
+msgstr "O modo rápido é o recomendado e cobre 25 idiomas europeus. Os outros usam o Whisper small."
 
 #: gnome-extension/prefs.js
 msgid "Speech language"
@@ -538,12 +542,12 @@ msgid "Safety"
 msgstr "Segurança"
 
 #: gnome-extension/prefs.js
-msgid "Command Approval"
-msgstr "Aprovação de comandos"
-
-#: gnome-extension/prefs.js
 msgid "Blocked commands never run. Requests made by voice are confirmed by voice."
 msgstr "Comandos bloqueados nunca são executados. Pedidos feitos por voz são confirmados por voz."
+
+#: gnome-extension/prefs.js
+msgid "Command Approval"
+msgstr "Aprovação de comandos"
 
 #: gnome-extension/prefs.js
 msgid "Desktop and Service"
@@ -1328,9 +1332,21 @@ msgid "Could not run local speech output: {error}"
 msgstr "Não foi possível reproduzir a voz local: {error}"
 
 #: src/aye/speech.py
+msgid "Female"
+msgstr "Feminina"
+
+#: src/aye/speech.py
 #, python-brace-format
 msgid "Local speech command failed with exit code {code}."
 msgstr "O comando de voz local falhou com o código {code}."
+
+#: src/aye/speech.py
+msgid "Male 1"
+msgstr "Masculina 1"
+
+#: src/aye/speech.py
+msgid "Male 2"
+msgstr "Masculina 2"
 
 #: src/aye/stt.py
 msgid "Didn't catch any speech. Try again."
