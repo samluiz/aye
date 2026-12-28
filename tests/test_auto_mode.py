@@ -158,10 +158,129 @@ def test_file_and_target_rules(tmp_path, monkeypatch):
         ("s", None),
         ("y", None),
         ("👍", None),
+        # Refusals and second thoughts that contain a yes.
+        ("não, pode deixar", False),
+        ("pode deixar", None),
+        ("pode deixar que eu faço", None),
+        ("sim, mas não agora", False),
+        ("yes, but not now", False),
+        ("sim, mas depois", None),
+        ("yes, but later", None),
+        ("pode esperar", None),
+        ("sim, espera", None),
+        ("yes, wait", None),
+        ("ainda não pode", False),
+        ("eu não autorizo", False),
+        ("I do not approve", False),
+        ("I can't allow it", None),
+        ("pode cancelar", False),
+        ("yes, cancel", False),
+        ("yes, stop", False),
+        ("confirmo que não", False),
+        ("sim, quer dizer, não", False),
+        # Unfinished, doubtful or decorated.
+        ("Sim, eu", None),
+        ("Yes, I", None),
+        ("sim, e", None),
+        ("pode com", None),
+        ("Sim...", None),
+        ("Sim…", None),
+        ("pode isso", None),
+        ("sim, né", None),
+        ("acho que sim", None),
+        ("se eu disser sim", None),
+        ("sim 👎", None),
+        ("yes ❌", None),
+        ("s\u0336i\u0336m\u0336", None),
+        ("sim / ", None),
+        ("sim\u200b", None),
+        ("don`t allow", None),
+        # Words that sound or look like a yes.
+        ("sin", None),
+        ("sem", None),
+        ("cem", None),
+        ("assim", None),
+        ("seem", None),
+        ("yet", None),
+        ("poder", None),
+        ("podes crer", None),
+        ("pote", None),
+        ("disallow", None),
+        ("unapproved", None),
+        ("inconfirmado", None),
+        ("desaprovado", None),
+        # Mixed languages.
+        ("sim, but wait", None),
+        ("yes, mas espera", None),
+        ("pode, not now", False),
+        ("nope, pode deixar", False),
+        ("yes, pode continuar", True),
+        ("sim, go ahead", True),
+        ("Sim, eu confirmo.", True),
+        ("Pode fazer isso, por favor.", True),
     ],
 )
 def test_only_a_clear_answer_counts(text, expected):
     assert voice_approval.parse_reply(text) is expected
+
+
+YES = [
+    "sim",
+    "pode",
+    "confirmo",
+    "autorizo",
+    "aprovado",
+    "permitir",
+    "yes",
+    "yeah",
+    "yep",
+    "approve",
+    "approved",
+    "allow",
+]
+NO = [
+    "não",
+    "nao",
+    "no",
+    "not",
+    "nope",
+    "nah",
+    "never",
+    "nunca",
+    "cancela",
+    "cancelar",
+    "cancel",
+    "pare",
+    "stop",
+    "negar",
+    "deny",
+    "don’t",
+]
+
+
+def test_no_yes_survives_a_no_or_an_unknown_word():
+    for yes in YES:
+        assert voice_approval.parse_reply(yes) is True
+        for no in NO:
+            for text in (f"{yes} {no}", f"{no}, {yes}", f"{yes}, {no}, {yes}"):
+                assert voice_approval.parse_reply(text) is False, text
+        for other in [
+            "mas",
+            "but",
+            "talvez",
+            "maybe",
+            "depois",
+            "later",
+            "agora",
+            "now",
+            "quase",
+            "nada",
+            "if",
+            "se",
+            "2",
+        ]:
+            for text in (f"{yes} {other}", f"{other} {yes}", f"{yes}, {other}, {yes}"):
+                assert voice_approval.parse_reply(text) is None, text
 
 
 def _loop(asked, approve=True):

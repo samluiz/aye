@@ -24,19 +24,27 @@ _FILLER = re.compile(
     r"continuar|prosseguir|seguir|fazer|executar|mandar|ir|isso|com|certeza|claro|ok|okay"
     r"|por|favor|eu|e|a|acao|go|ahead|please|do|it|i|sure"
 )
+# Accents and punctuation of a plain answer. Anything else, such as an emoji, may change it.
+_ACCENTS = re.compile("[\u0300-\u0303\u0308\u0327]")
+_PLAIN = re.compile(r"[\w\s.,!;:'\"-]*")
+# The sentence goes on after these, so what was heard is not all of it: "Sim, eu".
+_UNFINISHED = re.compile(r"e|a|eu|i|com|por|do|go")
 
 
 def parse_reply(text: str) -> bool | None:
     """Return True or False for a clear short answer, otherwise None."""
     plain = unicodedata.normalize("NFKD", text.lower().replace("’", "'"))
-    plain = "".join(c for c in plain if not unicodedata.combining(c))
+    plain = _ACCENTS.sub("", plain)
     # Every word counts, in any script, so that nothing around a yes is overlooked.
     words = re.findall(r"[^\W_]+(?:'[^\W_]+)*", plain)
     if any(_NO.fullmatch(word) for word in words):
         return False
     if (
-        "?" not in plain  # "Sim?" is how people answer a call, not a question.
+        _PLAIN.fullmatch(plain)  # Not "Sim?", which is how people answer a call.
+        and ".." not in plain  # Also what "…" becomes. The person was still thinking.
         and 0 < len(words) <= 6
+        and not _UNFINISHED.fullmatch(words[-1])
+        and sorted(words) != ["isso", "pode"]  # "Pode isso" is a question, even without the "?".
         and any(_YES.fullmatch(word) for word in words)
         and all(_YES.fullmatch(word) or _FILLER.fullmatch(word) for word in words)
     ):
