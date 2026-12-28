@@ -1,0 +1,47 @@
+/* Base colors and the simulated desktop, shared by the landing page and /demo/. */
+:root{
+  --ink:#0e0f11;--raised:#1b1d21;--line:#2d3036;--soft:#b4b8c0;--text:#f2f3f5;
+  --orange:#ff6a1f;   /* the frame GNOME shows while Aye has the mouse */
+  --yours:#67b7ff;    /* the frame when the computer is back with you */
+}
+*{box-sizing:border-box;margin:0}
+body{background:var(--ink);color:var(--text);font:400 17px/1.5 "Onest",sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--yours);outline-offset:3px}
+
+/* sizes use container units, so the small desktop scales as one picture */
+#stage{container-type:inline-size;position:relative;aspect-ratio:16/8.4;overflow:hidden;border-radius:14px;user-select:none;background:radial-gradient(120% 120% at 15% 0,#35566a,#16232f 55%,#0c1218)}
+#stage::after{content:"";position:absolute;inset:0;z-index:9;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 4px var(--orange),inset 0 0 50px #ff6a1f59;opacity:0;transition:opacity .3s}
+#stage.working::after{opacity:1}
+#stage.paused::after{box-shadow:inset 0 0 0 4px var(--yours),inset 0 0 50px #67b7ff40}
+.win{position:absolute;overflow:hidden;border-radius:1cqw;background:#fafafa;color:#222;font-size:1.25cqw;box-shadow:0 1.6cqw 4cqw #0008;transition:left .7s cubic-bezier(.3,.9,.3,1),top .7s cubic-bezier(.3,.9,.3,1),width .7s cubic-bezier(.3,.9,.3,1),height .7s cubic-bezier(.3,.9,.3,1),background .5s,color .5s}
+.titlebar{padding:.9cqw 1.2cqw;font-weight:600;text-align:center;background:#ececee;transition:background .5s}
+#stage.dark .win{background:#242428;color:#eee}#stage.dark .titlebar{background:#313136}
+#settings{left:6%;top:12%;width:40%;height:62%}
+#report{left:30%;top:26%;width:34%;height:62%}
+#stage.front #settings{z-index:3}
+#stage.side #settings{left:2%;top:5%;width:32%;height:90%}
+#stage.side #report{left:35%;top:5%;width:32%;height:90%}
+.themes{display:grid;grid-template-columns:1fr 1fr;gap:1.4cqw;padding:2cqw;text-align:center}
+.themes i{display:block;height:10cqw;margin-bottom:.7cqw;border-radius:.8cqw;box-shadow:0 0 0 1px #8885}
+#light i{background:linear-gradient(135deg,#fff 50%,#d9e4ee 50%)}#dark i{background:linear-gradient(135deg,#26272b 50%,#3d4b59 50%)}
+.themes .sel i{box-shadow:0 0 0 max(2px,.3cqw) #3584e4}
+.doc{padding:2.2cqw}.doc strong{font-size:1.9cqw}
+.doc i{display:block;height:.75cqw;margin-top:1.1cqw;border-radius:9px;background:currentColor;opacity:.16}
+#pop{position:absolute;right:2%;top:5%;z-index:5;width:29%;min-height:22cqw;padding:1.5cqw;border-radius:1.3cqw;background:#1a1b1ef5;font-size:1.25cqw;box-shadow:0 1.6cqw 4cqw #0009}
+.pophead{display:flex;justify-content:space-between;margin-bottom:1.3cqw;font-weight:600}.pophead span{font-weight:400;color:#9a9ea7}
+#you{margin-left:12%;min-height:3.4cqw;padding:.8cqw 1.1cqw;border-radius:1cqw;background:#33363c}
+#steps{margin:1.3cqw 0;padding-left:1.1cqw;border-left:2px solid #44474e;color:var(--soft)}
+#steps div{padding:.25cqw 0;animation:rise .35s}
+@keyframes rise{from{opacity:0;transform:translateY(5px)}}
+#note{position:absolute;left:35%;top:4%;z-index:6;width:30%;padding:1.3cqw 1.6cqw;border-radius:1.2cqw;background:#2b2d32;font-size:1.25cqw;opacity:0;transform:translateY(-40%);transition:transform .5s cubic-bezier(.2,.9,.3,1),opacity .3s}
+#stage.alert #note{opacity:1;transform:none}
+#cursor{position:absolute;left:0;top:0;z-index:8;width:2.1cqw;height:auto;filter:drop-shadow(0 2px 3px #0008);transform:translate(55cqw,42cqw)}
+#hold{position:absolute;left:50%;bottom:7%;z-index:10;transform:translateX(-50%);display:none;align-items:center;gap:18px;padding:12px 14px 12px 20px;border-radius:12px;background:var(--ink);font-size:15px;white-space:nowrap}
+#stage.paused #hold{display:flex}
+#hold button{padding:8px 14px;border-radius:8px;background:var(--yours);color:#04111d;font-weight:600}
+
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition-duration:.01ms!important;transition-delay:0s!important;animation-duration:.01ms!important}
+}
