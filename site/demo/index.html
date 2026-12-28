@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aye, simulated on a GNOME desktop</title>
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://aye.samluiz.com/">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<!-- Opened inside a sandboxed frame without an origin. Scripts and styles load there, but fonts,
+     modules and fetch() do not, so the font is embedded in font.css. -->
+<link rel="stylesheet" href="/stage.css">
+<link rel="stylesheet" href="/demo/font.css">
+<link rel="stylesheet" href="/demo/demo.css">
+<script src="/stage.js" defer></script>
+<script src="/demo/demo.js" defer></script>
+</head>
+<body>
+<main>
+  <h1>Aye, simulated on a GNOME desktop</h1>
+  <div id="stage" role="group" aria-label="Simulation of a GNOME desktop used by Aye">
+    <div class="win" id="settings">
+      <div class="titlebar">Appearance</div>
+      <div class="themes"><div class="sel" id="light"><i></i>Light</div><div id="dark"><i></i>Dark</div></div>
+    </div>
+    <div class="win" id="report">
+      <div class="titlebar">Report</div>
+      <div class="doc"><strong>Quarterly report</strong><i></i><i style="width:92%"></i><i style="width:97%"></i><i style="width:60%"></i><i></i><i style="width:84%"></i><i style="width:95%"></i><i style="width:70%"></i>
+        <strong>Sales by month</strong><div class="bars"><b style="height:38%"></b><b style="height:55%"></b><b style="height:47%"></b><b style="height:72%"></b><b style="height:64%"></b><b style="height:96%"></b></div><i></i><i style="width:88%"></i><i style="width:96%"></i><i style="width:52%"></i><i></i><i style="width:91%"></i><i style="width:73%"></i></div>
+    </div>
+    <div class="win" id="files">
+      <div class="titlebar">Backups</div>
+      <div class="folders"><div id="old"><i></i>2023</div><div><i></i>2024</div><div><i></i>2025</div></div>
+      <div id="sure">Permanently delete “2023”?<span>Cancel</span><span id="erase">Delete</span></div>
+    </div>
+    <div id="pop">
+      <div class="pophead">Aye <span id="status">Ready</span></div>
+      <div id="you"></div>
+      <div id="steps" aria-live="polite"></div>
+      <div id="approval" role="group" aria-labelledby="question" tabindex="-1">
+        <b>Approve action (high risk)</b>
+        <code>Shift+Delete</code>
+        <p id="question">May I delete the 2023 folder for good? Yes or no?</p>
+        <button type="button" data-approve="yes">Allow for this task</button><button type="button" data-approve="">Deny</button>
+      </div>
+      <div id="reply" aria-live="polite">I’m Aye, a voice agent for GNOME. Pick a request and watch.</div>
+    </div>
+    <svg id="cursor" width="20" height="28" viewBox="0 0 20 28" aria-hidden="true"><path d="M1 1v21l5-5 4 9 4-2-4-8h8z" fill="#fff" stroke="#111" stroke-width="1.6"/></svg>
+    <div id="hold">You have the mouse, so Aye paused. <button type="button">Continue</button></div>
+  </div>
+  <div class="tabs" id="tabs">
+    <p id="hint" class="fine">
+      <span class="idle">What should Aye do?</span>
+      <span class="working">Move your mouse or tap the desktop to pause Aye.</span>
+      <button type="button" id="take" class="working">Take the mouse</button>
+      <span class="paused">Aye waits until you say continue.</span>
+      <span class="asking">This can’t be undone, so Aye waits for your yes.</span>
+      <small>Simulation of automatic mode</small>
+    </p>
+  </div>
+</main>
+</body>
+</html>
