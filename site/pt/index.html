@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Aye, um agente de voz para o GNOME</title>
+<meta name="description" content="Diga o que você precisa e veja o seu desktop Linux fazer. O Aye abre apps, clica, digita e organiza janelas. Mexeu no mouse, ele para.">
+<link rel="canonical" href="https://aye.samluiz.com/pt/">
+<link rel="alternate" hreflang="en" href="https://aye.samluiz.com/">
+<link rel="alternate" hreflang="pt-BR" href="https://aye.samluiz.com/pt/">
+<link rel="alternate" hreflang="x-default" href="https://aye.samluiz.com/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://aye.samluiz.com/pt/">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:title" content="Aye, um agente de voz para o GNOME">
+<meta property="og:description" content="Você fala. O desktop faz.">
+<meta property="og:image" content="https://aye.samluiz.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/onest.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/stage.css">
+<link rel="stylesheet" href="/style.css">
+<script src="/stage.js" defer></script>
+<script src="/main.js" defer></script>
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="#top"><span class="dot"></span>Aye</a>
+  <time id="clock"></time>
+  <nav><a href="#safety">Segurança</a><a href="#request">Como funciona</a><a href="https://github.com/samluiz/aye">GitHub</a><span class="lang" role="group" aria-label="Idioma"><a href="/" hreflang="en" lang="en"><abbr title="English">EN</abbr></a> / <b aria-current="true"><abbr title="Português">PT</abbr></b></span></nav>
+</header>
+
+<main id="top">
+  <div class="hero wrap">
+    <h1>Você fala.<br>O desktop faz.</h1>
+    <div>
+      <p>O Aye é um agente de voz para o GNOME. Ele abre apps, clica, digita e organiza as suas janelas. Mexeu no mouse, ele para.</p>
+      <button class="copy" type="button"><code>curl -fsSL https://raw.githubusercontent.com/samluiz/aye/main/install.sh | bash</code><b aria-live="polite">Copiar</b></button>
+    </div>
+  </div>
+
+  <div class="wrap demo">
+    <div id="stage" role="group" aria-label="Simulação de um desktop GNOME usado pelo Aye">
+      <div class="win" id="settings">
+        <div class="titlebar">Aparência</div>
+        <div class="themes"><div class="sel" id="light"><i></i>Claro</div><div id="dark"><i></i>Escuro</div></div>
+      </div>
+      <div class="win" id="report">
+        <div class="titlebar">Relatório</div>
+        <div class="doc"><strong>Relatório trimestral</strong><i></i><i style="width:92%"></i><i style="width:97%"></i><i style="width:60%"></i><i></i><i style="width:84%"></i></div>
+      </div>
+      <div id="note"><strong>Aye</strong><br>Ligar para a Ana</div>
+      <div id="pop"><div class="pophead">Aye <span id="status">Pronto</span></div><div id="you">Ligue o modo escuro</div><div id="steps"></div><div id="reply"></div></div>
+      <svg id="cursor" width="20" height="28" viewBox="0 0 20 28" aria-hidden="true"><path d="M1 1v21l5-5 4 9 4-2-4-8h8z" fill="#fff" stroke="#111" stroke-width="1.6"/></svg>
+      <div id="hold">O mouse é seu, então o Aye pausou. <button type="button">Continuar</button></div>
+    </div>
+    <div class="tabs" id="tabs"><span class="fine">Simulação. Passe o mouse por cima enquanto o Aye trabalha.</span><span class="touch">Simulação. Toque nela enquanto o Aye trabalha.</span></div>
+  </div>
+
+  <section id="safety" class="wrap ask">
+    <div>
+      <h2>Ele pergunta antes do que não tem volta.</h2>
+      <p>No começo, o Aye pergunta antes de quase todo passo. No modo automático, o que é do dia a dia simplesmente acontece, mas apagar de vez, instalar ou enviar ainda espera o seu sim, por voz ou pelo botão. Quando um site pede a sua senha, o Aye devolve o computador para você e para de olhar.</p>
+    </div>
+    <div class="card">
+      <div class="q">Posso apagar de vez a pasta 2023?</div>
+      <code>Shift+Delete</code>
+      <button type="button" data-answer="Aye. Na vida real, a pasta já teria sumido.">Permitir nesta tarefa</button><button type="button" data-answer="Tudo bem, nada foi apagado.">Negar</button>
+      <p id="answer" aria-live="polite">Esperando você.</p>
+    </div>
+  </section>
+
+  <section id="request">
+    <div class="wrap intro">
+      <h2>O que acontece depois que você diz <em>“ligue o modo escuro”</em></h2>
+      <dl>
+        <div><dt>Roda em</dt><dd>GNOME Shell 47 a 50</dd></div>
+        <div><dt>Feito com</dt><dd>Python, GJS, AT-SPI, PipeWire</dd></div>
+        <div><dt>Entende</dt><dd>25 idiomas europeus, por padrão no próprio computador</dd></div>
+        <div><dt>Fala</dt><dd>31 idiomas, por padrão no próprio computador</dd></div>
+        <div><dt>Pensa com</dt><dd>ChatGPT, Claude, Ollama e outros</dd></div>
+      </dl>
+    </div>
+    <div class="lanes" aria-hidden="true"><div class="wrap grid5"><b>Você</b><b>GNOME Shell</b><b>Aye</b><b>Modelo de IA</b><b>Seus apps</b></div></div>
+    <div class="wrap"><ol class="seq" id="seq">
+      <li data-from="1" data-to="2" data-at="1/span 2"><h3>Você pressiona Ctrl+Espaço</h3><p>O atalho é de uma extensão do GNOME Shell, então funciona por cima de qualquer app.</p><a>gnome-extension/extension.js</a></li>
+      <li data-from="2" data-to="3" data-at="2/span 2"><h3>A sua fala vira texto</h3><p>Por padrão, o Parakeet roda no seu computador, então a gravação fica nele.</p><a>src/aye/stt.py</a></li>
+      <li data-from="3" data-to="4" data-at="3/span 2"><h3>O modelo recebe palavras e algumas ferramentas</h3><p>Só uma lista curta do que ele pode fazer: executar um comando, abrir algo, usar um controle, criar um lembrete.</p><a>src/aye/agent/loop.py</a></li>
+      <li data-from="4" data-to="3" data-at="3/span 2"><h3>Ele pede para clicar em “Escuro”</h3><p>É um pedido, não uma ação. Quem decide se pode seguir é o Aye.</p><a>src/aye/commands.py</a></li>
+      <li data-from="3" data-to="1" data-at="1/span 3" class="yours"><h3>Se for arriscado, você decide</h3><p>Apagar, instalar ou enviar espera um sim claro. O que não for claro não vale como sim. O modo escuro é inofensivo, então este passa.</p><a>src/aye/voice_approval.py</a></li>
+      <li data-from="3" data-to="5" data-at="3/span 3"><h3>O Aye aperta o botão de verdade</h3><p>Ele encontra “Escuro” na lista que o app publica para leitores de tela. Só olha a tela quando o app não tem essa lista.</p><a>src/aye/atspi_helper.py</a></li>
+      <li data-from="1" data-to="3" data-at="1/span 3" class="yours"><h3>Mexeu no mouse, tudo para</h3><p>A qualquer momento. O Aye distingue o movimento dele do seu e espera você mandar continuar.</p><a>gnome-extension/lib/pointerWatch.js</a></li>
+      <li data-from="3" data-to="1" data-at="1/span 3"><h3>“O modo escuro está ligado”</h3><p>Falado frase por frase, enquanto a resposta ainda está sendo escrita.</p><a>src/aye/speech.py</a></li>
+    </ol></div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <h2>Coloque no seu desktop.</h2>
+  <button class="copy" type="button"><code>curl -fsSL https://raw.githubusercontent.com/samluiz/aye/main/install.sh | bash</code><b aria-live="polite">Copiar</b></button>
+  <p>Precisa do GNOME 47 a 50 e do Python 3.11 ou mais novo. Depois de instalar, encerre a sessão e entre de novo uma vez.</p>
+  <p class="by"><a href="https://github.com/samluiz/aye">Leia o código</a><a href="https://samluiz.com">Feito por Samuel Luiz</a></p>
+</footer>
+</body>
+</html>

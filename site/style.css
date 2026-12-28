@@ -12,7 +12,8 @@ section{scroll-margin-top:calc(var(--bar) - 1px)}
 /* top bar */
 .bar{position:sticky;top:0;z-index:20;height:var(--bar);padding:0 18px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;background:#000;font-size:13px;font-weight:600}
 .bar a{text-decoration:none;padding:7px 0}.bar a:hover{color:var(--orange)}
-.bar nav{display:flex;justify-content:flex-end;gap:22px}
+.bar nav{display:flex;justify-content:flex-end;align-items:center;gap:22px}
+.lang{white-space:nowrap;color:var(--soft);font-weight:400}.lang b{color:#fff;font-weight:600}.lang abbr{text-decoration:none}
 .dot{display:inline-block;width:9px;height:9px;margin-right:8px;border-radius:50%;background:var(--orange)}
 
 /* hero */
@@ -85,7 +86,8 @@ footer p{margin-top:18px;color:var(--soft)}
   :root{--bar:48px;--gutter:20px;--gap:96px}
   .hero,.ask,.intro{grid-template-columns:minmax(0,1fr)}
   .bar{grid-template-columns:1fr auto;padding-inline:var(--gutter);font-size:14px}
-  .bar time{display:none}.bar nav{gap:20px}.bar a{padding:13px 0}
+  .bar time{display:none}.bar nav{gap:18px;white-space:nowrap}.bar a{padding:13px 0}
+  .lang a{padding-inline:6px;margin-inline:-6px}
 
   .hero{padding-top:44px;gap:22px}
   h1{font-size:min(14.2vw,84px)}
@@ -128,6 +130,12 @@ footer p{margin-top:18px;color:var(--soft)}
   .step a{margin-top:6px;padding:8px 0}
   footer{padding-bottom:max(40px,env(safe-area-inset-bottom))}footer .copy{font-size:13px}
   .by a{padding:10px 0}
+}
+@media(max-width:350px){
+  .bar{font-size:13px}.bar nav{gap:12px}.brand{white-space:nowrap}.dot{margin-right:5px}
+}
+@media(max-width:420px){
+  .bar nav a[href^=http]{display:none}  /* The footer has it too. */
 }
 @media(prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}

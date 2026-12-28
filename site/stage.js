@@ -9,7 +9,22 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let paused = false, visible = true, run = 0, motion = null, at = null, graceUntil = 0;
 let scenes = [], loop = true;
 let startGrace = 0;    // How long to ignore the mouse after Aye starts to work.
-let t = text => text;  // Replaced by pages that translate the simulation.
+
+/* The simulation follows the language of the page. Pages add their own texts. */
+const PORTUGUESE = {
+    'Ready': 'Pronto', 'Listening': 'Ouvindo', 'Working': 'Trabalhando', 'Speaking': 'Falando',
+    'Paused': 'Em pausa',
+    'Turn on dark mode': 'Ligue o modo escuro',
+    'Opened Appearance': 'Abriu Aparência', 'Clicked Dark': 'Clicou em Escuro',
+    'Aye. Dark mode is on.': 'Aye. O modo escuro está ligado.',
+    'Put these windows side by side': 'Ponha as janelas lado a lado',
+    'Found 2 windows': 'Achou 2 janelas', 'Moved both windows': 'Moveu as duas janelas',
+    'Aye. They are side by side.': 'Aye. Estão lado a lado.',
+    'Remind me to call Ana at five': 'Me lembre de ligar para a Ana às cinco',
+    'Set a reminder for 17:00': 'Criou um lembrete para as 17:00',
+    'Aye. I’ll remind you at five.': 'Aye. Eu lembro você às cinco.',
+};
+const t = text => document.documentElement.lang === 'pt-BR' ? PORTUGUESE[text] ?? text : text;
 
 const STOPPED = Symbol('stopped');
 async function wait(ms, id) {

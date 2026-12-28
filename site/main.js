@@ -1,6 +1,7 @@
 document.documentElement.classList.add('js');
+Object.assign(PORTUGUESE, {'Copy': 'Copiar', 'Copied': 'Copiado', 'Select it': 'Selecione'});
 
-$('#clock').textContent = new Date().toLocaleString('en', {
+$('#clock').textContent = new Date().toLocaleString(document.documentElement.lang, {
     month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
 });
 
@@ -9,12 +10,12 @@ for (const button of $$('.copy')) {
         const label = $('b', button);
         try {
             await navigator.clipboard.writeText($('code', button).textContent);
-            label.textContent = 'Copied';
+            label.textContent = t('Copied');
         } catch {
             button.classList.add('open');  // Shows the whole command, ready to select.
-            label.textContent = 'Select it';
+            label.textContent = t('Select it');
         }
-        setTimeout(() => (label.textContent = 'Copy'), 2000);
+        setTimeout(() => (label.textContent = t('Copy')), 2000);
     });
 }
 

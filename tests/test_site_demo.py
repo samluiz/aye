@@ -58,9 +58,62 @@ def test_the_simulated_question_is_the_real_one(language: str, action: str) -> N
     assert question(action, language) in PAGE + SCRIPT
 
 
-def test_the_landing_page_shows_the_same_approval() -> None:
-    page = (SITE / "index.html").read_text(encoding="utf-8")
-    assert question("delete the 2023 folder for good", "en").startswith(
-        re.search(r'class="q">(.+?)<', page)[1]
-    )
+HOMES = {"en": "index.html", "pt": "pt/index.html"}
+
+
+def _home(language: str) -> str:
+    return (SITE / HOMES[language]).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("language", "action"),
+    [("en", "delete the 2023 folder for good"), ("pt", "apagar de vez a pasta 2023")],
+)
+def test_the_landing_page_shows_the_same_approval(language: str, action: str) -> None:
+    page = _home(language)
+    assert question(action, language).startswith(re.search(r'class="q">(.+?)<', page)[1])
     assert "<code>Shift+Delete</code>" in page and "rm -r" not in page
+
+
+def test_both_landing_pages_have_the_same_parts_and_point_to_each_other() -> None:
+    def parts(page: str) -> list[str]:
+        """The structure, without the texts, the paths and the heads."""
+        body = re.sub(r"<br>|<span class=\"lang\".*?</span>", "", page[page.index("<body>") :])
+        return re.findall(r"</?[a-z0-9]+(?: (?:id|class|data-(?:from|to|at))=\"[^\"]*\")*", body)
+
+    def alternates(page: str) -> list[tuple[str, str]]:
+        return re.findall(r'rel="alternate" hreflang="(.+?)" href="(.+?)"', page)
+
+    english, portuguese = _home("en"), _home("pt")
+    assert parts(english) == parts(portuguese)
+    home = "https://aye.samluiz.com/"
+    expected = [("en", home), ("pt-BR", f"{home}pt/"), ("x-default", home)]
+    assert alternates(english) == alternates(portuguese) == expected
+    assert f'rel="canonical" href="{home}"' in english
+    assert f'rel="canonical" href="{home}pt/"' in portuguese
+    assert '<html lang="en">' in english and '<html lang="pt-BR">' in portuguese
+    assert '<a href="/pt/"' in english and '<a href="/" hreflang="en"' in portuguese
+    assert "navigator.language" not in (SITE / "main.js").read_text(encoding="utf-8")
+
+
+def test_every_text_of_the_simulation_is_in_portuguese() -> None:
+    engine = (SITE / "stage.js").read_text(encoding="utf-8")
+    for source, known in ((engine, engine), (SCRIPT, engine + SCRIPT)):
+        texts = re.findall(r"(?:\bt|step)\('(.+?)'\)|(?:say|reply): '(.+?)'|return '(.+?)'", source)
+        assert texts
+        for text in filter(None, (text for group in texts for text in group)):
+            assert f"'{text}':" in known, text
+
+
+def test_the_simulation_uses_the_portuguese_words_of_the_extension() -> None:
+    catalog = (ROOT / "po/pt_BR.po").read_text(encoding="utf-8")
+    words = (
+        "Needs approval",
+        "Allow for this task",
+        "Deny",
+        "Paused",
+        "Approve action (high risk)",
+    )
+    for text in words:
+        shown = re.search(rf'msgid "{re.escape(text)}"\nmsgstr "(.+)"', catalog)[1]
+        assert f"'{text}': '{shown}'" in SCRIPT + (SITE / "stage.js").read_text(encoding="utf-8")

@@ -12,7 +12,7 @@ Compact repo guide for coding sessions.
 - **Translations**: write interface texts in English inside `T(...)` or an `AyeError` (Python) and `_(...)` (extension), with `{names}` instead of f-strings. Then run `scripts/update_translations.sh` and fill in `po/pt_BR.po`. The backend translates only when it sends an event, so logs and the AI model stay in English. `interface-language` lives in GSettings and the extension sends it to the backend.
 - **Speech**: replies are spoken whenever the message was spoken (`_by_voice`). `_voice` only means handsfree, which listens again afterwards.
 - **User data**: `preferences.py` (`~/.config/aye/preferences.md`) and `reminders.py` (`~/.local/state/aye/reminders.json`). No credential vault, by decision: `wait_for_user` hands logins to the user.
-- **Website**: `site/` is static, with no build step. `stage.js` and `stage.css` hold the simulated desktop, used by the landing page and by `/demo/`. The demo runs in an `<iframe sandbox="allow-scripts">`, so it cannot load modules, font files or storage.
+- **Website**: `site/` is static, with no build step. `index.html` (English) and `pt/index.html` must keep the same structure. `stage.js` and `stage.css` hold the simulated desktop, used by the landing page and by `/demo/`. The demo runs in an `<iframe sandbox="allow-scripts">`, so it cannot load modules, font files or storage.
 - **Minimal config**: `src/aye/config.py` (`~/.config/aye/config.toml`) is the single source of truth (`[llm]`, `[voice]`, `[safety]`, `[server]`). GSettings (`gnome-extension/schemas/org.gnome.shell.extensions.aye.gschema.xml`) only stores GNOME UI/shortcut keys.
 
 ## Setup & Verification

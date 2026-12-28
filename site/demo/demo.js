@@ -1,11 +1,10 @@
 /* Three requests on the shared simulated desktop. ?lang=en or ?lang=pt picks the language. */
-const PORTUGUESE = {
+Object.assign(PORTUGUESE, {
     'Aye, simulated on a GNOME desktop': 'Aye, simulado em um desktop GNOME',
     'Simulation of a GNOME desktop used by Aye': 'Simulação de um desktop GNOME usado pelo Aye',
     'Appearance': 'Aparência', 'Light': 'Claro', 'Dark': 'Escuro',
     'Report': 'Relatório', 'Quarterly report': 'Relatório trimestral', 'Sales by month': 'Vendas por mês',
-    'Ready': 'Pronto', 'Listening': 'Ouvindo', 'Working': 'Trabalhando', 'Speaking': 'Falando',
-    'Paused': 'Pausado', 'Needs approval': 'Aguarda aprovação',
+    'Needs approval': 'Precisa de aprovação',
     'I’m Aye, a voice agent for GNOME. Pick a request and watch.':
         'Sou o Aye, um agente de voz para GNOME. Escolha um pedido e veja.',
     'What should Aye do?': 'O que o Aye deve fazer?',
@@ -21,13 +20,8 @@ const PORTUGUESE = {
     'Allow for this task': 'Permitir nesta tarefa', 'Deny': 'Negar',
     'Permanently delete “2023”?': 'Apagar “2023” de vez?', 'Cancel': 'Cancelar', 'Delete': 'Apagar',
 
-    'Turn on dark mode': 'Ligue o modo escuro',
-    'Opened Appearance': 'Abriu Aparência', 'Clicked Dark': 'Clicou em Escuro',
-    'Aye. Dark mode is on.': 'Aye. O modo escuro está ligado.',
-
     'Put these side by side and scroll the report': 'Ponha as janelas lado a lado e role o relatório',
-    'Looked at the screen': 'Olhou a tela', 'Found 2 windows': 'Achou 2 janelas',
-    'Moved both windows': 'Moveu as duas janelas', 'Scrolled': 'Rolou a página',
+    'Looked at the screen': 'Olhou a tela', 'Scrolled': 'Rolou a página',
     'Aye. They are side by side, and the sales are on screen.': 'Aye. Estão lado a lado, e as vendas estão na tela.',
 
     'Delete my 2023 backups for good': 'Apague de vez meus backups de 2023',
@@ -35,10 +29,9 @@ const PORTUGUESE = {
     'Pressed Shift+Delete': 'Apertou Shift+Delete', 'Clicked Delete': 'Clicou em Apagar',
     'Aye. The 2023 backups are gone.': 'Aye. Os backups de 2023 foram apagados.',
     'Okay, nothing was deleted.': 'Tudo bem, nada foi apagado.',
-};
+});
 const wanted = new URLSearchParams(location.search).get('lang') ?? navigator.language;
 if (wanted.toLowerCase().startsWith('pt')) {
-    t = text => PORTUGUESE[text] ?? text;
     document.documentElement.lang = 'pt-BR';
     document.title = t(document.title);
     stage.setAttribute('aria-label', t(stage.getAttribute('aria-label')));
