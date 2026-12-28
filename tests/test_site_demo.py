@@ -56,3 +56,11 @@ async def test_the_simulated_deletion_really_waits_for_a_yes(approved: bool) -> 
 )
 def test_the_simulated_question_is_the_real_one(language: str, action: str) -> None:
     assert question(action, language) in PAGE + SCRIPT
+
+
+def test_the_landing_page_shows_the_same_approval() -> None:
+    page = (SITE / "index.html").read_text(encoding="utf-8")
+    assert question("delete the 2023 folder for good", "en").startswith(
+        re.search(r'class="q">(.+?)<', page)[1]
+    )
+    assert "<code>Shift+Delete</code>" in page and "rm -r" not in page

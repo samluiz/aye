@@ -57,12 +57,12 @@
   <section id="safety" class="wrap ask">
     <div>
       <h2>It asks before anything you can’t undo.</h2>
-      <p>Everyday steps just happen. Deleting, installing, sending or using sudo waits for your yes, by voice or by button. When a site wants your password, Aye hands you the computer and stops looking.</p>
+      <p>At first, Aye asks before nearly every step. In automatic mode, everyday steps just happen, but deleting for good, installing or sending still waits for your yes, by voice or by button. When a site wants your password, Aye hands you the computer and stops looking.</p>
     </div>
     <div class="card">
-      <div class="q">Delete the old backups folder?</div>
-      <code>rm -r ~/Backups/2023</code>
-      <button type="button" data-answer="Aye. In real life, the folder would be gone now.">Yes</button><button type="button" data-answer="Okay, nothing was deleted.">No</button>
+      <div class="q">May I delete the 2023 folder for good?</div>
+      <code>Shift+Delete</code>
+      <button type="button" data-answer="Aye. In real life, the folder would be gone now.">Allow for this task</button><button type="button" data-answer="Okay, nothing was deleted.">Deny</button>
       <p id="answer" aria-live="polite">Waiting for you.</p>
     </div>
   </section>
