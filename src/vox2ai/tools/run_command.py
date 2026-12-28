@@ -2,13 +2,56 @@
 
 from __future__ import annotations
 
+import os
+import signal
+import subprocess
+import threading
 from pathlib import Path
 from typing import Any
+
+from platformdirs import user_state_path
 
 from vox2ai.agent.tools_base import RiskLevel, Tool, ToolResult
 from vox2ai.commands import is_blocked, run_command
 from vox2ai.config import SafetyConfig
 from vox2ai.errors import CommandExecutionError
+from vox2ai.reminders import notify
+
+_BACKGROUND_SECONDS = 3600
+
+
+def _run_in_background(command: str, purpose: str, cwd: Path) -> ToolResult:
+    """Start *command* and notify the user when it ends."""
+    folder = user_state_path("vox2ai")
+    folder.mkdir(parents=True, exist_ok=True)
+    log = folder / "last-background-command.log"
+    try:
+        with log.open("wb") as output:
+            log.chmod(0o600)
+            process = subprocess.Popen(
+                command,
+                shell=True,
+                cwd=cwd,
+                stdin=subprocess.DEVNULL,
+                stdout=output,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+    except OSError as exc:
+        return ToolResult(success=False, output="", error=str(exc))
+
+    def wait() -> None:
+        try:
+            failed = process.wait(timeout=_BACKGROUND_SECONDS) != 0
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGTERM)
+            failed = True
+        notify(f"{'✗' if failed else '✓'} {purpose[:1].upper()}{purpose[1:]}")
+
+    threading.Thread(target=wait, daemon=True).start()
+    return ToolResult(
+        success=True, output=f"Started. The user will be notified at the end. Output: {log}"
+    )
 
 
 class RunCommandTool(Tool):
@@ -25,7 +68,8 @@ class RunCommandTool(Tool):
     def description(self) -> str:
         return (
             "Run a shell command on this Linux machine (git, systemctl, files, system info, etc.). "
-            "Prefer simple, direct commands. Destructive commands are blocked."
+            "Prefer simple, direct commands. Destructive commands are blocked. "
+            "To open apps, files or pages, use open_target instead."
         )
 
     @property
@@ -41,15 +85,28 @@ class RunCommandTool(Tool):
                     "type": "string",
                     "description": "The shell command to run.",
                 },
+                "purpose": {
+                    "type": "string",
+                    "description": "What it does, in the user's language: an infinitive verb and "
+                    "at most eight words, e.g. 'list the open ports'. The user may hear it.",
+                },
+                "background": {
+                    "type": "boolean",
+                    "description": "Use for anything that may take over 20 seconds, such as "
+                    "installs, updates and conversions. Returns at once, and the user is "
+                    "notified at the end.",
+                },
             },
-            "required": ["command"],
+            "required": ["command", "purpose"],
         }
 
     def summarize(self, args: dict[str, Any]) -> str:
         cmd = str(args.get("command", "")).strip()
         return cmd if len(cmd) <= 80 else cmd[:77] + "..."
 
-    def execute(self, command: str = "", **_kwargs: Any) -> ToolResult:
+    def execute(
+        self, command: str = "", purpose: str = "", background: bool = False, **_kwargs: Any
+    ) -> ToolResult:
         cmd = command.strip()
         if not cmd:
             return ToolResult(success=False, output="", error="Empty command.")
@@ -63,6 +120,9 @@ class RunCommandTool(Tool):
         cwd = Path(self._safety.working_directory).expanduser()
         if not cwd.exists():
             cwd = Path.home()
+
+        if background:
+            return _run_in_background(cmd, purpose or cmd[:80], cwd)
 
         try:
             result = run_command(

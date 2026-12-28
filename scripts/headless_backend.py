@@ -37,7 +37,7 @@ async def handle(reader, writer):
     headers = await reader.readuntil(b"\r\n\r\n")
     size = int(headers.lower().split(b"content-length: ")[1].split(b"\r")[0])
     data = json.loads(await reader.readexactly(size))
-    assert len(data["tools"]) == 5
+    assert len(data["tools"]) == 8
     writer.write(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: text/event-stream\r\n\r\n")
     for chunk in ["Hello", " **GNOME**"]:
         event = {

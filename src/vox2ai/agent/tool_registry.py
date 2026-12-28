@@ -1,4 +1,4 @@
-"""Explicit registry of the 5 core PC-agent tools."""
+"""Explicit registry of the core PC-agent tools."""
 
 from __future__ import annotations
 
@@ -6,9 +6,12 @@ from typing import Any
 
 from vox2ai.agent.tools_base import Tool
 from vox2ai.config import SafetyConfig
+from vox2ai.reminders import Reminders
 from vox2ai.tools.clipboard import ClipboardTool
 from vox2ai.tools.filesystem import ReadFileTool, WriteFileTool
 from vox2ai.tools.open_target import OpenTargetTool
+from vox2ai.tools.remember import RememberTool
+from vox2ai.tools.remind import RemindTool
 from vox2ai.tools.run_command import RunCommandTool
 
 
@@ -33,8 +36,11 @@ class ToolRegistry:
         return [tool.to_openai_schema() for tool in self._tools.values()]
 
 
-def build_default_registry(safety: SafetyConfig) -> ToolRegistry:
-    """Create the default 5-tool PC agent registry."""
+def build_default_registry(
+    safety: SafetyConfig, reminders: Reminders | None = None
+) -> ToolRegistry:
+    """Create the default registry. Reminders need someone to run them."""
+    extra: list[Tool] = [RemindTool(reminders)] if reminders is not None else []
     return ToolRegistry(
         [
             RunCommandTool(safety),
@@ -42,5 +48,7 @@ def build_default_registry(safety: SafetyConfig) -> ToolRegistry:
             WriteFileTool(),
             ClipboardTool(),
             OpenTargetTool(),
+            RememberTool(),
+            *extra,
         ]
     )

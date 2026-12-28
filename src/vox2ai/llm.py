@@ -26,6 +26,11 @@ from vox2ai.providers import (
     resolve_model,
 )
 
+# Past this, the agent is told to stop and report. Providers stop the turn a little later.
+MAX_TOOL_STEPS = 60
+HARD_TOOL_LIMIT = MAX_TOOL_STEPS + 5
+TOOL_LIMIT_MESSAGE = "This took too many steps, so vox2ai stopped. Ask it to continue."
+
 
 @dataclass(frozen=True)
 class ToolCall:

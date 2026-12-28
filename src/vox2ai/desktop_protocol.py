@@ -91,6 +91,22 @@ class InterruptCommand(BaseModel):
     type: Literal["interrupt"] = "interrupt"
 
 
+class PauseCommand(BaseModel):
+    """The user is using the mouse during desktop control."""
+
+    type: Literal["pause"] = "pause"
+
+
+class ResumeCommand(BaseModel):
+    type: Literal["resume"] = "resume"
+
+
+class WindowsReplyCommand(BaseModel):
+    type: Literal["windows_reply"] = "windows_reply"
+    id: int
+    result: str
+
+
 class SetDesktopCommand(BaseModel):
     type: Literal["set_desktop"] = "set_desktop"
     enabled: bool
@@ -98,6 +114,9 @@ class SetDesktopCommand(BaseModel):
 
 ClientCommand = (
     SetDesktopCommand
+    | PauseCommand
+    | ResumeCommand
+    | WindowsReplyCommand
     | InterruptCommand
     | StartConversationCommand
     | SubmitPromptCommand
@@ -122,6 +141,9 @@ _COMMAND_MAP: dict[str, type[BaseModel]] = {
     "start_conversation": StartConversationCommand,
     "interrupt": InterruptCommand,
     "set_desktop": SetDesktopCommand,
+    "pause": PauseCommand,
+    "resume": ResumeCommand,
+    "windows_reply": WindowsReplyCommand,
     "submit_prompt": SubmitPromptCommand,
     "start_recording": StartRecordingCommand,
     "stop_recording": StopRecordingCommand,
@@ -276,10 +298,22 @@ class SessionEvent(BaseModel):
     type: Literal["session"] = "session"
     voice: bool
     desktop: bool
+    paused: bool = False
+
+
+class WindowsRequestEvent(BaseModel):
+    """Ask the extension, which is part of the compositor, to list or arrange windows."""
+
+    type: Literal["windows_request"] = "windows_request"
+    id: int
+    action: str
+    window: int | None = None
+    text: str = ""
 
 
 BackendEvent = (
     SessionEvent
+    | WindowsRequestEvent
     | StateEvent
     | AudioLevelEvent
     | TranscriptEvent

@@ -21,6 +21,21 @@ const STATUS_TEXT = {
     [State.ERROR]: 'Error',
 };
 
+const STEP_ICONS = {
+    read_file: 'document-open-symbolic',
+    write_file: 'document-edit-symbolic',
+    clipboard: 'edit-paste-symbolic',
+    open_target: 'window-new-symbolic',
+    windows: 'focus-windows-symbolic',
+    remember: 'user-bookmarks-symbolic',
+    remind: 'alarm-symbolic',
+    screen: 'camera-photo-symbolic',
+    controls: 'view-list-symbolic',
+    mouse: 'input-mouse-symbolic',
+    keyboard: 'input-keyboard-symbolic',
+    wait_for_user: 'avatar-default-symbolic',
+};
+
 function vbox(spacing = 0, styleClass = '') {
     return new St.Widget({
         layout_manager: new Clutter.BoxLayout({
@@ -104,6 +119,7 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         this._onClosePopup = onClosePopup;
         this._thinkingIndicator = null;
         this._setupProvider = 'codex';
+        this._openSteps = new WeakSet(); // Steps whose details the user opened
 
         this._shell = vbox(12, 'vox2ai-shell');
         this.add_child(this._shell);
@@ -176,6 +192,9 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         this._approvalBox = vbox(6, 'vox2ai-approval');
         this._approvalBox.visible = false;
         this._body.add_child(this._approvalBox);
+        this._approvalHint = wrapLabel('', 'vox2ai-hint');
+        this._approvalHint.visible = false;
+        this._body.add_child(this._approvalHint);
 
         this._recordingBox = vbox(6, 'vox2ai-state-box');
         this._recordingBox.visible = false;
@@ -339,7 +358,7 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         this._shell.add_child(sessionRow);
 
         this._desktopNote = wrapLabel(
-            'vox2ai can view the screen and use the mouse and keyboard. You approve each action or the whole task.',
+            '',
             'vox2ai-hint',
         );
         this._shell.add_child(this._desktopNote);
@@ -372,6 +391,9 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         this._desktopBtn.reactive = connected && (idle || state.desktop);
         this._desktopBtn.setText(state.desktop ? 'Desktop control on' : 'Desktop control');
         this._desktopNote.visible = state.desktop;
+        this._desktopNote.set_text(state.config?.safety?.command_approval === 'auto'
+            ? 'vox2ai can view the screen and use the mouse and keyboard. It asks before risky steps. Ctrl+Shift+Esc stops it.'
+            : 'vox2ai can view the screen and use the mouse and keyboard. You approve each action or the whole task.');
         this._desktopBtn.set_checked(state.desktop);
         this._interruptBtn.visible = state.status === State.SPEAKING;
         this._handsfreeBtn.visible = !!state.capabilities?.tts;
@@ -410,6 +432,8 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
 
         // Pending tool approval card
         this._renderApproval(state.pendingApproval);
+        this._approvalHint.visible = !!state.pendingApproval && !state.pendingApproval.blocked && !!state.statusMessage;
+        this._approvalHint.set_text(state.statusMessage || '');
 
         // Chat timeline
         this._renderTimeline(state);
@@ -476,8 +500,9 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
                 ? 'vox2ai-risk vox2ai-risk-low'
                 : 'vox2ai-risk vox2ai-risk-medium';
 
+        const waiting = approval.tool === 'wait_for_user';
         this._approvalBox.add_child(wrapLabel(
-            approval.blocked ? 'Blocked by safety policy' : `Approve action (${approval.risk} risk)`,
+            waiting ? 'Your turn' : approval.blocked ? 'Blocked by safety policy' : `Approve action (${approval.risk} risk)`,
             riskClass,
         ));
         this._approvalBox.add_child(wrapLabel(approval.command || approval.summary, 'vox2ai-command-text'));
@@ -492,13 +517,13 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
                 }));
             }
             btnRow.add_child(makeButton(
-                approval.taskScope ? 'Allow once' : 'Approve',
+                waiting ? 'Continue' : approval.taskScope ? 'Allow once' : 'Approve',
                 `vox2ai-button ${approval.taskScope ? 'vox2ai-secondary-button' : 'vox2ai-primary-button'}`,
                 () => this._controller.approveTool(),
             ));
         }
         btnRow.add_child(makeButton(
-            approval.blocked ? 'Dismiss' : 'Deny',
+            waiting ? 'I can’t do this' : approval.blocked ? 'Dismiss' : 'Deny',
             'vox2ai-button vox2ai-secondary-button',
             () => this._controller.denyTool(),
         ));
@@ -549,16 +574,21 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
             return;
         }
 
+        let steps = null; // Consecutive steps share one line
         for (const msg of state.messages) {
+            if (msg.role !== 'tool')
+                steps = null;
             if (msg.role === 'user') {
                 content.add_child(wrapLabel(msg.text, 'vox2ai-message-user'));
             } else if (msg.role === 'tool') {
-                const icon = msg.running ? '⋯' : msg.success ? '✓' : '✗';
-                const card = vbox(3, 'vox2ai-command-result');
-                card.add_child(wrapLabel(`${icon} ${msg.summary}`, 'vox2ai-detail'));
-                if (!msg.running && msg.output)
-                    card.add_child(wrapLabel(msg.output.slice(0, 300), 'vox2ai-command-output'));
-                content.add_child(card);
+                if (!steps) {
+                    const group = hbox(6, 'vox2ai-steps');
+                    group.add_child(new St.Widget({style_class: 'vox2ai-steps-line', y_expand: true}));
+                    steps = vbox();
+                    group.add_child(steps);
+                    content.add_child(group);
+                }
+                this._addStep(steps, msg);
             } else if (msg.role === 'assistant') {
                 const box = vbox(4, 'vox2ai-markdown-view');
                 if (msg.streaming) {
@@ -584,6 +614,54 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
 
         if (follow)
             this._scrollArea.scrollToBottom();
+    }
+
+    // One quiet line for what was done. A click shows the command and its output.
+    _addStep(steps, msg) {
+        const row = new St.BoxLayout({
+            style_class: 'vox2ai-step-row',
+            x_expand: true,
+            x_align: Clutter.ActorAlign.FILL,
+        });
+        row.add_child(new St.Icon({
+            icon_name: STEP_ICONS[msg.tool] ?? 'system-run-symbolic',
+            style_class: 'vox2ai-step-icon',
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+        const label = new St.Label({
+            text: `${String(msg.summary).replace(/\s+/g, ' ')}${msg.running ? '…' : ''}`,
+            style_class: 'vox2ai-step-label',
+            x_expand: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        label.clutter_text.set_ellipsize(Pango.EllipsizeMode.END);
+        row.add_child(label);
+        if (!msg.running && !msg.success)
+            row.add_child(new St.Label({text: 'Failed', style_class: 'vox2ai-step-failed'}));
+
+        const hasDetails = !msg.running && !!msg.output;
+        const button = new St.Button({
+            style_class: 'vox2ai-step',
+            can_focus: hasDetails,
+            reactive: hasDetails,
+            track_hover: hasDetails,
+            x_expand: true,
+            child: row,
+            accessible_name: label.text,
+        });
+        steps.add_child(button);
+        if (!hasDetails)
+            return;
+        const details = wrapLabel(msg.output.slice(0, 1000), 'vox2ai-command-output');
+        details.visible = this._openSteps.has(msg);
+        steps.add_child(details);
+        button.connect('clicked', () => {
+            details.visible = !details.visible;
+            if (details.visible)
+                this._openSteps.add(msg);
+            else
+                this._openSteps.delete(msg);
+        });
     }
 
     destroy() {

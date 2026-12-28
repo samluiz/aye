@@ -192,7 +192,8 @@ def test_guess_language(text, previous, language):
     assert stt.guess_language(text, previous) == language
 
 
-async def test_reply_is_spoken_while_it_is_written(tmp_path, monkeypatch):
+@pytest.mark.parametrize("handsfree", [True, False])
+async def test_reply_is_spoken_while_it_is_written(tmp_path, monkeypatch, handsfree):
     controller, _ = _make_controller(tmp_path)
     spoken = []
 
@@ -215,11 +216,39 @@ async def test_reply_is_spoken_while_it_is_written(tmp_path, monkeypatch):
         )
 
     monkeypatch.setattr(controller._llm, "stream", stream)
-    controller._voice, controller._language = True, "pt"
+    monkeypatch.setattr(speech, "available", lambda: True)
+    controller._voice, controller._by_voice, controller._language = handsfree, True, "pt"
     await controller._start_prompt_task("Por que o céu é azul?", None)
     await asyncio.wait_for(controller._active_task, 2)
     assert spoken[1:] == ["que se espalha no ar."]
-    controller._handle_start_recording.assert_awaited_once_with(resume=True)
+    if handsfree:
+        controller._handle_start_recording.assert_awaited_once_with(resume=True)
+    else:  # One spoken message gets one spoken reply, and the microphone stays closed.
+        controller._handle_start_recording.assert_not_awaited()
+        assert controller.state == ServerState.IDLE
+
+
+async def test_typed_messages_are_not_spoken(tmp_path, monkeypatch):
+    controller, _ = _make_controller(tmp_path)
+    monkeypatch.setattr(speech, "Speaker", Mock(side_effect=AssertionError("spoke")))
+    reply = SimpleNamespace(content="Oi.", tool_calls=[])
+    monkeypatch.setattr(controller._llm, "stream", AsyncMock(return_value=reply))
+    controller._by_voice = True  # The message before was spoken.
+    await controller.handle_command('{"type":"submit_prompt","text":"oi"}')
+    await asyncio.wait_for(controller._active_task, 2)
+    assert controller.state == ServerState.IDLE
+
+
+async def test_shortcut_interrupts_a_spoken_reply_and_listens(tmp_path, monkeypatch):
+    controller, _ = _make_controller(tmp_path)
+    controller._config.safety.command_approval = "auto"
+    listen = AsyncMock()
+    monkeypatch.setattr(controller, "_handle_start_recording", listen)
+    controller._by_voice = controller._desktop = True
+    controller._state = ServerState.SPEAKING
+    await controller.handle_command('{"type":"interrupt"}')
+    listen.assert_awaited_once()
+    assert not controller.session().voice and controller.session().desktop
 
 
 @pytest.mark.parametrize(

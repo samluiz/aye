@@ -71,10 +71,12 @@ terminal where `codex login status` works.
 
 ## Talk to vox2ai
 
-- Click the panel dot to type. Press **Ctrl+Space** for one dictated message.
+- Click the panel dot to type. Press **Ctrl+Space** for one spoken message.
+  The reply is spoken too. Typed messages get a written reply only.
+  Press **Ctrl+Space** during a spoken reply to interrupt it and speak again. This also
+  stops a task that is still running.
 - Choose **Handsfree** to listen, send after a pause, speak the reply and listen
-  again. Press **Ctrl+Space** during playback to interrupt and speak again.
-  The microphone closes during playback. Choose **Stop** to end the conversation.
+  again. The microphone closes during playback. Choose **Stop** to end the conversation.
 - Pick a **Reply Voice** in Preferences and press **Listen** to hear it. The voices
   run on this computer and speak 31 languages. The installer downloads them once
   (about 400 MB). `espeak-ng` is an optional fallback, used only if they cannot be
@@ -93,7 +95,8 @@ receives the image. With vision disabled, Tesseract provides text instead.
 For interactive control, enable **Desktop control** before sending a request. Try
 “Show me the open app and click its search button.” Review each screen capture,
 click, scroll, typing action or shortcut. Select one monitor when GNOME asks.
-Each input needs a fresh capture. Choose **Allow once** to review every step, or
+Each input needs a fresh look at the window, which automatic mode takes by itself after
+each step. Choose **Allow once** to review every step, or
 **Allow for this task** to cover viewing, clicking and typing until the request ends.
 Text on screen can mislead the model, so watch longer tasks. The selected provider receives
 the captured screen, so hide private information first. **Keyboard input goes
@@ -102,6 +105,22 @@ to the focused window**, which may be on another monitor.
 Desktop control requires a vision model with tool support, the GNOME RemoteDesktop
 and ScreenCast portals, PipeWire, GStreamer tools and the `pipewiresrc`,
 `videoconvert`, `pngenc` and `fdsink` plugins. Control ends after the request.
+An orange frame and **Controlling your PC** in the top bar show when vox2ai is using
+the mouse and keyboard.
+
+When a step needs your password, a code or a choice, vox2ai hands the computer to you
+and waits. The frame turns to your accent color and a card says what to do. It does not
+capture the screen meanwhile. Press **Ctrl+Space** or **Continue** when you are done.
+It then captures the screen again, so close anything private first.
+
+If you move the mouse during a task, vox2ai pauses. Press **Ctrl+Space** or **Continue**
+to let it go on.
+
+Where an app lists its buttons and fields through the system's accessibility service,
+vox2ai reads that list instead of looking at pictures, which is faster and more exact.
+The backend turns this service on for the session. Browsers only take part if they were
+opened after that. vox2ai never fills password fields through this list.
+
 **Ctrl+Shift+Esc** or **Stop** cancels the session and revokes desktop access.
 Already executed actions and launched commands may continue.
 
@@ -113,14 +132,31 @@ installing, pushing, running opaque scripts, sending data, or reading credential
 For clicks and typing it relies on the model to flag sending, buying, deleting and
 similar steps, which can fail. Commands in `blocked_patterns` never run.
 
-If you asked by voice, it asks by voice: say **“yes, go ahead”** or **“no”** (**“sim, pode continuar”** or **“não”**).
+If you asked by voice, it asks by voice: say **“yes”** or **“no”** (**“sim”**, **“pode”** or **“não”**).
+Press **Ctrl+Space** to skip the question and answer right away.
 The buttons work too. GNOME asks for the monitor once and remembers it.
 
 The assistant can also inspect files, write files, use the clipboard, open
-targets and run commands. Review approvals carefully. The default command
+apps, pages, files and settings, arrange windows, change the screen brightness, take
+screenshots and run commands. Review approvals carefully. The default command
 policy asks before execution. Except in automatic mode, requests with screen
 context require approval for every tool. The loopback WebSocket requires a per-launch token from
 `$XDG_RUNTIME_DIR/vox2ai/token`. Update the extension and backend together.
+
+### What it did
+
+The conversation shows each step between the texts, in the order it happened. Click a step
+to see its output and, for commands, the exact command. Long commands can run in the
+background, and a notification tells you when they end.
+
+### Reminders and notes
+
+- “Remind me at 3 pm to call Ana” or “every weekday at 9”. You can also ask to be told
+  when a download or a program ends. Ask for the list to cancel one. Reminders survive a
+  restart, but the computer must be on and you must be logged in.
+- “Remember that I prefer short answers” adds a line to
+  `~/.config/vox2ai/preferences.md`. Edit or delete that file whenever you like. It is
+  sent to your AI provider with each request, so do not keep secrets in it.
 
 ## Configuration
 

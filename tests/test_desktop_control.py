@@ -55,7 +55,13 @@ def forbid_live_desktop(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 async def test_schemas_and_screen_encoding() -> None:
-    assert [tool["function"]["name"] for tool in DESKTOP_TOOLS] == ["screen", "mouse", "keyboard"]
+    assert [tool["function"]["name"] for tool in DESKTOP_TOOLS] == [
+        "controls",
+        "screen",
+        "mouse",
+        "keyboard",
+        "wait_for_user",
+    ]
     backend = FakeBackend()
     control = DesktopControl(backend)
     result = await control.execute("screen", {})
@@ -72,9 +78,9 @@ async def test_click_coordinates_and_consumed_frame() -> None:
     assert "completed" in result
     backend.move.assert_awaited_once_with(0.99, 0.5)
     assert [call.args for call in backend.button.await_args_list] == [(272, True), (272, False)]
-    assert "fresh screen" in await control.execute("keyboard", {"text": "hello"})
+    assert "look at the current screen" in await control.execute("keyboard", {"text": "hello"})
     backend.key.assert_not_awaited()
-    backend.close.assert_awaited_once()
+    backend.close.assert_not_awaited()
 
 
 async def test_scroll_is_bounded_and_moves_to_selected_point() -> None:
@@ -114,11 +120,11 @@ async def test_invalid_mouse_rejected_before_any_input(args: dict[str, Any]) -> 
     backend = FakeBackend()
     control = DesktopControl(backend)
     await control.execute("screen", {})
-    assert "stopped" in await control.execute("mouse", args)
+    assert (await control.execute("mouse", args)).startswith("Error")
     backend.move.assert_not_awaited()
     backend.button.assert_not_awaited()
     backend.scroll.assert_not_awaited()
-    backend.close.assert_awaited_once()
+    backend.close.assert_not_awaited()  # The model can correct itself.
 
 
 async def test_typing_unicode_and_chord_release_order() -> None:
@@ -165,7 +171,7 @@ async def test_invalid_keyboard_has_no_partial_effect(args: dict[str, Any]) -> N
     backend = FakeBackend()
     control = DesktopControl(backend)
     await control.execute("screen", {})
-    assert "stopped" in await control.execute("keyboard", args)
+    assert (await control.execute("keyboard", args)).startswith("Error")
     backend.key.assert_not_awaited()
 
 
@@ -176,7 +182,7 @@ async def test_stale_frame_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None
     assert control._frame is not None
     now = control._frame[2] + 61
     monkeypatch.setattr(desktop_control.time, "monotonic", lambda: now)
-    assert "fresh screen" in await control.execute("keyboard", {"text": "hello"})
+    assert "look at the current screen" in await control.execute("keyboard", {"text": "hello"})
     backend.key.assert_not_awaited()
 
 

@@ -71,7 +71,10 @@ class WriteFileTool(Tool):
 
     @property
     def description(self) -> str:
-        return "Write text content to a file, creating parent directories if needed."
+        return (
+            "Write text to a file, creating folders if needed. Use append to add to a list or "
+            "note without replacing it."
+        )
 
     @property
     def risk_level(self) -> RiskLevel:
@@ -88,21 +91,32 @@ class WriteFileTool(Tool):
                 },
                 "content": {
                     "type": "string",
-                    "description": "Full text content to write.",
+                    "description": "Full text content to write, or only the new lines to append.",
                 },
+                "append": {"type": "boolean", "description": "Add to the end of the file."},
             },
             "required": ["path", "content"],
         }
 
     def summarize(self, args: dict[str, Any]) -> str:
-        return f"Write {args.get('path', '')}"
+        return f"{'Add to' if args.get('append') else 'Write'} {args.get('path', '')}"
 
-    def execute(self, path: str = "", content: str = "", **_kwargs: Any) -> ToolResult:
+    def execute(
+        self, path: str = "", content: str = "", append: bool = False, **_kwargs: Any
+    ) -> ToolResult:
         if not path.strip():
             return ToolResult(success=False, output="", error="No path provided.")
         try:
             target = Path(path).expanduser().resolve()
             target.parent.mkdir(parents=True, exist_ok=True)
+            if append and target.exists():
+                with target.open("rb+") as file:
+                    if file.seek(0, 2):
+                        file.seek(-1, 2)
+                        if file.read(1) != b"\n":
+                            file.write(b"\n")
+                    file.write(content.removesuffix("\n").encode() + b"\n")
+                return ToolResult(success=True, output=f"Added to {target}")
             target.write_text(content)
             return ToolResult(success=True, output=f"Wrote {len(content)} characters to {target}")
         except Exception as exc:

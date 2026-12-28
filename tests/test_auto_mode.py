@@ -117,7 +117,9 @@ def test_file_and_target_rules(tmp_path, monkeypatch):
         ("Não.", False),
         ("Não, sim, espera", False),
         ("don't do it", False),
-        ("Pode", None),
+        ("Pode", True),
+        ("Não pode", False),
+        ("Pode parar", False),
         ("Thank you.", None),
         ("", None),
         ("sim mas antes me explica o que é isso", None),
@@ -134,6 +136,7 @@ def _loop(asked, approve=True):
 
     desktop = AsyncMock()
     desktop.execute.return_value = "Desktop step completed."
+    desktop.labels.return_value = []
     safety = SafetyConfig(command_approval="auto")
     client = LLMClient(LLMConfig(provider="claude"))
     registry = build_default_registry(safety)
@@ -151,7 +154,7 @@ async def test_automatic_desktop_steps_ask_only_when_sensitive():
     await loop._handle_tool_call(ToolCall("d", "mouse", {**click, "sensitive": "enviar o e-mail"}))
     assert asked[0].spoken == "enviar o e-mail"
     # The marker is ours. The desktop only accepts real input arguments.
-    desktop.execute.assert_awaited_with("mouse", click)
+    desktop.execute.assert_any_await("mouse", click)
     await loop._handle_tool_call(ToolCall("e", "keyboard", {"text": "rm -rf ~"}))
     await loop._handle_tool_call(ToolCall("f", "keyboard", {"keys": ["Delete"]}))
     assert len(asked) == 3
@@ -188,7 +191,8 @@ async def test_spoken_approval(tmp_path, monkeypatch, replies, approved, questio
     assert result is approved
     assert speak.await_count == questions
     asked = [call.args[0] for call in speak.await_args_list]
-    assert "git push" in asked[0] and all("sim, pode continuar" in text for text in asked)
+    assert asked[0] == "Posso executar git push? Sim ou não?"
+    assert all("sim, pode continuar" in text for text in asked[1:])
 
 
 async def test_unclear_speech_waits_for_the_buttons(tmp_path, monkeypatch):

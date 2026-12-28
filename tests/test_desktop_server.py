@@ -194,7 +194,7 @@ async def test_capture_screen_and_vision_question_cleans_temp_file(
     assert done[-1]["text"] == "I see a terminal window."
     messages, tools, _delta = controller._llm.stream.await_args.args
     assert messages[-1]["content"][1]["image_url"]["url"].startswith("data:image/png;base64,")
-    assert len(tools) == 5
+    assert len(tools) == 8
     assert not img.exists()
 
 
@@ -279,6 +279,9 @@ async def test_handsfree_restarts_after_playback_and_interrupt(tmp_path, monkeyp
     assert activity == ["listen", "closed", ("first", "pt"), "silent", "listen"]
     await controller.handle_command('{"type":"stop_recording"}')
     await wait_state(controller, ServerState.SPEAKING)
+    async with asyncio.timeout(2):
+        while ("second", "pt") not in activity:  # The state changes just before playback.
+            await asyncio.sleep(0.001)
     await controller.handle_command('{"type":"interrupt"}')
     assert activity[-3:] == [("second", "pt"), "silent", "listen"]
     await controller.handle_command('{"type":"cancel"}')
@@ -464,8 +467,8 @@ async def test_codex_uses_shared_approval_gate(tmp_path, monkeypatch):
     path = tmp_path / "never-written"
 
     async def account(config, messages, tools, call_tool, on_delta):
-        assert config.provider == "codex" and messages[-1]["content"] == "save"
-        assert len(tools) == 5
+        assert config.provider == "codex" and messages[-1]["content"].startswith("save\n")
+        assert len(tools) == 8
         result = await call_tool(
             ToolCall("id", "write_file", {"path": str(path), "content": "abc"})
         )
@@ -490,7 +493,8 @@ async def test_subscription_dispatch(tmp_path, monkeypatch, provider):
 
     async def reply(config, messages, delta):
         assert config.provider == provider
-        assert messages == [{"role": "user", "content": "test"}]
+        assert [m["role"] for m in messages] == ["user"]
+        assert messages[0]["content"].startswith("test\n\n[Local time: ")
         delta("ok")
         return "ok"
 

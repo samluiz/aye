@@ -1,5 +1,6 @@
 // Panel indicator for vox2ai — opens assistant popover on click
 
+import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
@@ -21,7 +22,15 @@ export const PanelIndicator = class PanelIndicator extends PanelMenu.Button {
             style_class: 'system-status-icon vox2ai-panel-icon vox2ai-panel-icon-idle',
             icon_size: 16,
         });
-        this.add_child(this._dot);
+        this._activity = new St.Label({
+            style_class: 'vox2ai-panel-label',
+            y_align: Clutter.ActorAlign.CENTER,
+            visible: false,
+        });
+        const box = new St.BoxLayout();
+        box.add_child(this._dot);
+        box.add_child(this._activity);
+        this.add_child(box);
 
         this._assistantItem = new AssistantWidget(
             controller,
@@ -58,6 +67,9 @@ export const PanelIndicator = class PanelIndicator extends PanelMenu.Button {
 
     _syncDot(state) {
         const s = state.status;
+        const activity = state.paused ? 'Paused' : state.waitingFor ? 'Waiting for you' : state.controlling ? 'Controlling your PC' : '';
+        this._activity.text = activity;
+        this._activity.visible = !!activity;
         this.accessible_name = `vox2ai — ${s}${state.voice ? ', voice on' : ''}${state.desktop ? ', desktop access on' : ''}`;
         if (s === State.LISTENING)
             this._dot.style_class = 'system-status-icon vox2ai-panel-icon vox2ai-panel-icon-recording';

@@ -28,6 +28,8 @@ CAST = "org.freedesktop.portal.ScreenCast"
 REQUEST = "org.freedesktop.portal.Request"
 SESSION = "org.freedesktop.portal.Session"
 _TOKEN_KEY = "portal:restore_token"
+_KEY_LEFTSHIFT = 42
+_DEVICE_SECONDS = 0.3
 MAX_PNG = 32 * 1024 * 1024
 
 
@@ -306,6 +308,11 @@ class PortalSession:
         self._serial = int(serial.value) if serial is not None else None
         self._ready = True
         self._require_ready()
+        # GNOME creates the virtual keyboard and pointer on first use and loses that event.
+        await self._notify("NotifyPointerMotion", "dd", [0.0, 0.0])
+        for pressed in (1, 0):
+            await self._notify("NotifyKeyboardKeycode", "iu", [_KEY_LEFTSHIFT, pressed])
+        await asyncio.sleep(_DEVICE_SECONDS)
 
     def _require_ready(self) -> None:
         if not self._ready or self._revoked or not self._bus.connected:

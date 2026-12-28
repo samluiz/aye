@@ -7,9 +7,12 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {Controller} from './lib/controller.js';
 import {Notifications} from './lib/notifications.js';
+import {PointerWatch} from './lib/pointerWatch.js';
 import {SoundFeedback} from './lib/soundFeedback.js';
+import {DesktopOverlay} from './lib/ui/desktopOverlay.js';
 import {PanelIndicator} from './lib/ui/panelIndicator.js';
 import {State} from './lib/state.js';
+import {manageWindows, stopExpectingWindow} from './lib/windows.js';
 
 export default class Vox2aiExtension extends Extension {
     constructor(...args) {
@@ -17,6 +20,8 @@ export default class Vox2aiExtension extends Extension {
         this._settings = null;
         this._controller = null;
         this._indicator = null;
+        this._overlay = null;
+        this._pointerWatch = null;
         this._keybindingActive = false;
         this._shortcutSignalId = null;
     }
@@ -32,6 +37,9 @@ export default class Vox2aiExtension extends Extension {
             this._controller = new Controller(this._settings, sound, notifications);
             this._indicator = new PanelIndicator(this._controller);
             Main.panel.addToStatusArea('vox2ai', this._indicator, 1, 'right');
+            this._overlay = new DesktopOverlay(this._controller);
+            this._pointerWatch = new PointerWatch(this._controller);
+            this._controller.setWindowsHandler(manageWindows);
 
             this._controller.startBackend();
             Main.wm.addKeybinding(
@@ -78,7 +86,12 @@ export default class Vox2aiExtension extends Extension {
             return;
 
         const status = this._controller.state.status;
-        if (status === State.SPEAKING) {
+        if (this._controller.state.paused) {
+            this._controller.resume();
+            return;
+        }
+        // During an approval this skips the question, or says a requested step is done.
+        if (status === State.SPEAKING || status === State.APPROVAL_REQUIRED) {
             this._controller.interrupt();
             return;
         }
@@ -110,6 +123,11 @@ export default class Vox2aiExtension extends Extension {
             } catch (_e) {}
             this._keybindingActive = false;
         }
+        stopExpectingWindow();
+        this._pointerWatch?.destroy();
+        this._pointerWatch = null;
+        this._overlay?.destroy();
+        this._overlay = null;
         if (this._indicator) {
             this._indicator.destroy();
             this._indicator = null;

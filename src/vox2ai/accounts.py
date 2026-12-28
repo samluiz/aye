@@ -17,7 +17,7 @@ from typing import Any
 
 from vox2ai.config import LLMConfig
 from vox2ai.errors import LLMError
-from vox2ai.llm import ToolCall
+from vox2ai.llm import HARD_TOOL_LIMIT, TOOL_LIMIT_MESSAGE, ToolCall
 
 
 def probe_account() -> bool:
@@ -271,7 +271,7 @@ async def _run(
     )
     chunks: list[str] = []
     completed_text: list[str] = []
-    remaining_tools = 8
+    remaining_tools = HARD_TOOL_LIMIT
     while True:
         message = await transport.receive()
         method = message.get("method")
@@ -287,7 +287,7 @@ async def _run(
                 await transport.reject(message)
                 continue
             if not remaining_tools:
-                raise LLMError("Reached the account tool limit for this turn.")
+                raise LLMError(TOOL_LIMIT_MESSAGE)
             remaining_tools -= 1
             try:
                 result = await call_tool(

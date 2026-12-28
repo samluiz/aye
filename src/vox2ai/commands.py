@@ -8,8 +8,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from vox2ai.apps import SETTINGS_PAGES, is_app_name
 from vox2ai.config import SafetyConfig
 from vox2ai.errors import CommandExecutionError
+from vox2ai.shell_reading import is_only_reading
 
 CommandRisk = Literal["low", "medium", "high"]
 
@@ -147,17 +149,26 @@ def is_destructive_text(text: str) -> bool:
     return bool(_DESTRUCTIVE.search(text))
 
 
+def risky_words(command: str) -> list[str]:
+    """Return the parts of *command* that change or remove things, for reading aloud."""
+    found = (" ".join(match.group().split()) for match in _DESTRUCTIVE.finditer(command))
+    return [word[:30] for word in dict.fromkeys(found)][:3]
+
+
 def is_dangerous_command(command: str) -> bool:
     """Return True when automatic mode must still ask before running *command*."""
+    if _SECRETS.search(command):
+        return True
+    if command.strip() == "loginctl lock-session" or is_only_reading(command):
+        return False
     return (
         is_destructive_text(command)
         or bool(_OPAQUE.search(command))
-        or bool(_SECRETS.search(command))
         or ">" in _HARMLESS_REDIRECT.sub("", command)
     )
 
 
-def is_dangerous_write(path: str) -> bool:
+def is_dangerous_write(path: str, *, append: bool = False) -> bool:
     """Return True for overwrites, hidden files, and anything outside the home folder."""
     home = Path.home().resolve()
     try:
@@ -165,7 +176,10 @@ def is_dangerous_write(path: str) -> bool:
         relative = target.relative_to(home)
     except (OSError, RuntimeError, ValueError):
         return True
-    return target.exists() or any(part.startswith(".") for part in relative.parts)
+    if any(part.startswith(".") for part in relative.parts):
+        return True
+    # Adding to a note loses nothing. Adding to a script could run something later.
+    return target.exists() and not (append and target.suffix.lower() in {".txt", ".md", ".csv"})
 
 
 def is_sensitive_read(path: str) -> bool:
@@ -177,12 +191,18 @@ def is_sensitive_read(path: str) -> bool:
 
 
 def is_dangerous_target(target: str) -> bool:
-    """Return True unless *target* is a web page or an ordinary existing file."""
+    """Return True unless *target* is a web page, an ordinary file or an installed app."""
     raw = target.strip()
     if raw.startswith(("http://", "https://")):
         return False
+    if raw.removeprefix("settings:") in SETTINGS_PAGES:
+        return False
+    if raw.lower().startswith("mailto:"):
+        return "attach" in raw.lower()  # Only opens a draft, but some apps can attach files.
     path = Path(raw.removeprefix("file://")).expanduser()
-    return not path.exists() or path.suffix.lower() in {
+    if not path.exists():
+        return not is_app_name(raw)  # A name can only start an app that is installed.
+    return path.suffix.lower() in {
         ".desktop",
         ".sh",
         ".run",

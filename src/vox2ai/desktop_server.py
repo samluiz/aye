@@ -19,14 +19,14 @@ from typing import Any
 import websockets
 from platformdirs import user_runtime_path
 
-from vox2ai import live_voice, speech, voice_approval
+from vox2ai import accessibility, live_voice, speech, voice_approval
 from vox2ai.agent import AgentLoop, ApprovalRequest, build_default_registry
 from vox2ai.audio_input import list_input_devices
 from vox2ai.audio_test import AudioInputTestSession
 from vox2ai.commands import classify_command_risk, is_blocked, run_command
 from vox2ai.config import AppConfig, LLMConfig, load_config, save_config
 from vox2ai.conversation import ConversationMemory
-from vox2ai.desktop_control import DESKTOP_TOOL_NAMES, DesktopControl
+from vox2ai.desktop_control import DESKTOP_TOOL_NAMES, WAIT_TOOL, DesktopControl
 from vox2ai.desktop_protocol import (
     AnswerDeltaEvent,
     AnswerDoneEvent,
@@ -45,8 +45,10 @@ from vox2ai.desktop_protocol import (
     InterruptCommand,
     ListModelsCommand,
     ModelsEvent,
+    PauseCommand,
     PreviewVoiceCommand,
     ProviderTestResultEvent,
+    ResumeCommand,
     RunCommandDirectCommand,
     ScreenReadyEvent,
     SessionEvent,
@@ -66,6 +68,8 @@ from vox2ai.desktop_protocol import (
     TranscriptEvent,
     UpdateSettingsCommand,
     VoicePreviewEvent,
+    WindowsReplyCommand,
+    WindowsRequestEvent,
     parse_client_command,
     serialize_event,
 )
@@ -82,6 +86,7 @@ from vox2ai.providers import (
     test_provider_connection,
 )
 from vox2ai.recorder import AudioLevel, StreamingRecorder
+from vox2ai.reminders import Reminders
 from vox2ai.screen_context import (
     CapturedScreen,
     capture_screen,
@@ -108,10 +113,16 @@ _CONTEXT_SECONDS = 2.0  # Less context makes the detector miss words in a noisy 
 _DRAFT_SECONDS = 0.35  # Transcribe during the pause, not after it.
 _SENTENCE_END_SECONDS = 0.8  # A finished sentence is sent sooner than the full timeout.
 _NO_SPEECH_SECONDS = 60
+_WINDOWS_SECONDS = 3
 _REPLY_SECONDS = 8
 _PREVIEW = {
     "pt": "Oi! Eu sou o seu assistente. Amanhã vai fazer sol, com máxima de vinte e oito graus.",
     "en": "Hi! I am your assistant. Tomorrow will be sunny, with a high of twenty-eight degrees.",
+}
+# Shown while the user must act: False for a yes or no, True when they do a step themselves.
+_ANSWER_HINT = {
+    False: "Press Ctrl+Space to answer by voice.",
+    True: "Press Ctrl+Space when you are done.",
 }
 _ECHO_SECONDS = 0.3  # Let the end of our own speech fade before listening.
 
@@ -135,7 +146,12 @@ class DesktopController:
         self._state = ServerState.IDLE
         self._conversation = ConversationMemory(max_turns=10)
         self._llm = LLMClient(config.llm)
-        self._tools = build_default_registry(config.safety)
+        self.reminders = Reminders()
+        self._tools = build_default_registry(config.safety, self.reminders)
+        self._pause_requested = False
+        self._resumed: asyncio.Event | None = None  # Set only while a step is held.
+        self._window_replies: dict[int, asyncio.Future[str]] = {}
+        self._window_request = 0
 
         self._broadcast: Callable[[BackendEvent], None] | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -149,7 +165,9 @@ class DesktopController:
         self._active_task: asyncio.Task[None] | None = None
         self._active_agent: AgentLoop | None = None
         self._approval_future: asyncio.Future[bool] | None = None
-        self._approval_is_desktop = False
+        self._approval_request: ApprovalRequest | None = None
+        self._asking: asyncio.Task[None] | None = None
+        self._question: asyncio.Task[None] | None = None
         self._by_voice = False
         self._voice_task: asyncio.Task[None] | None = None
         self._desktop_allowed: int | None = None
@@ -197,14 +215,18 @@ class DesktopController:
             self._loop.call_soon_threadsafe(self._broadcast, event)
 
     def _set_state(self, state: ServerState, message: str = "") -> None:
-        if state == ServerState.IDLE and self._voice:
-            self._voice = False
-            self._send(self.session())
+        if state == ServerState.IDLE:
+            self._pause_requested = False
+            if self._voice:
+                self._voice = False
+                self._send(self.session())
         self._state = state
         self._send(StateEvent(state=state.value, message=message))
 
     def session(self) -> SessionEvent:
-        return SessionEvent(voice=self._voice, desktop=self._desktop)
+        return SessionEvent(
+            voice=self._voice, desktop=self._desktop, paused=self._resumed is not None
+        )
 
     def _settings_event(self) -> SettingsEvent:
         try:
@@ -225,7 +247,7 @@ class DesktopController:
 
     def _rebuild_clients(self) -> None:
         self._llm = LLMClient(self._config.llm)
-        self._tools = build_default_registry(self._config.safety)
+        self._tools = build_default_registry(self._config.safety, self.reminders)
 
     # ── Command dispatch ──────────────────────────────────────
 
@@ -253,11 +275,15 @@ class DesktopController:
             if self._live:
                 await self._handle_cancel()
                 self._start_live()
-            elif self._voice and self._state == ServerState.SPEAKING:
+            elif self._by_voice and self._state == ServerState.SPEAKING:
+                voice = self._voice
+                desktop = self._desktop and self._config.safety.command_approval == "auto"
                 await self._handle_cancel()
-                self._voice = True
+                self._voice, self._desktop = voice, desktop
                 self._send(self.session())
                 await self._handle_start_recording()
+            elif self._state == ServerState.APPROVAL_REQUIRED:
+                self._answer_now()
         elif isinstance(cmd, SetDesktopCommand):
             if not cmd.enabled and self._desktop:
                 await self._handle_cancel()
@@ -279,6 +305,15 @@ class DesktopController:
                 else:
                     self._desktop = True
             self._send(self.session())
+        elif isinstance(cmd, PauseCommand):
+            self._pause_requested = self._desktop and self._active_agent is not None
+        elif isinstance(cmd, ResumeCommand):
+            if self._resumed is not None:
+                self._resumed.set()
+        elif isinstance(cmd, WindowsReplyCommand):
+            reply = self._window_replies.get(cmd.id)
+            if reply is not None and not reply.done():
+                reply.set_result(cmd.result)
         elif isinstance(cmd, SubmitPromptCommand):
             await self._handle_submit_prompt(cmd.text, cmd.screen_context_id)
         elif isinstance(cmd, StartRecordingCommand):
@@ -383,6 +418,7 @@ class DesktopController:
         self._speech_detected = False
         self._speaking = False
         self._draft = None
+        self._by_voice = True  # Decides how the agent is prepared below.
 
         recorder = StreamingRecorder(
             sample_rate=self._config.voice.sample_rate,
@@ -553,7 +589,6 @@ class DesktopController:
         self._spoken_language = result.language
         text = result.raw_text.strip()
         self._send(TranscriptEvent(text=text))
-        self._by_voice = True
         self._prepare_voice()
         await self._start_prompt_task(text, screen_context_id=None)
 
@@ -607,7 +642,7 @@ class DesktopController:
             if screen is not None:
                 answer = await self._answer_with_screen(prompt, screen, history, generation)
             else:
-                if self._voice:
+                if self._by_voice and speech.available():
                     self._speaker = speech.Speaker(self._language, self._config.voice.voice)
                 answer = await self._run_agent(prompt, history, generation)
 
@@ -629,7 +664,10 @@ class DesktopController:
                 await asyncio.sleep(_ECHO_SECONDS)
                 if generation == self._generation:
                     self._active_task = None
-                    await self._handle_start_recording(resume=True)
+                    if self._voice:
+                        await self._handle_start_recording(resume=True)
+                    else:
+                        self._set_state(ServerState.IDLE)
             else:
                 self._set_state(ServerState.IDLE)
         except asyncio.CancelledError:
@@ -681,11 +719,15 @@ class DesktopController:
 
     def _build_agent(self, generation: int, screen_context: bool = False) -> AgentLoop:
         automatic = self._config.safety.command_approval == "auto"
-        desktop = DesktopControl(remember=automatic) if self._desktop else None
+        desktop = (
+            DesktopControl(remember=automatic, ask_extension=self._ask_extension)
+            if self._desktop
+            else None
+        )
         return AgentLoop(
             desktop=desktop,
             screen_context=screen_context,
-            spoken=self._voice,
+            spoken=self._by_voice,
             on_delta=lambda delta: self._delta(delta, generation),
             llm_client=self._llm,
             tool_registry=self._tools,
@@ -695,7 +737,47 @@ class DesktopController:
                 ToolFinishedEvent(tool=tool, success=ok, summary=summary, output=out)
             ),
             request_approval=lambda req: self._await_user_approval(req, generation),
+            wait_if_paused=self._hold_while_paused,
+            manage_windows=self._manage_windows,
         )
+
+    async def _hold_while_paused(self) -> bool:
+        """Hold the next desktop step if the user is using the mouse."""
+        if not self._pause_requested:
+            return False
+        self._pause_requested = False
+        self._resumed = asyncio.Event()
+        self._send(self.session())
+        try:
+            await self._resumed.wait()
+        finally:
+            self._resumed = None
+            self._send(self.session())
+        return True
+
+    async def _manage_windows(self, args: dict[str, Any]) -> str:
+        window = args.get("id")
+        reply = await self._ask_extension(
+            str(args.get("action", "")),
+            window=window if isinstance(window, int) else None,
+            text=str(args.get("text", "")),
+        )
+        return reply[:8000]
+
+    async def _ask_extension(
+        self, action: str, *, window: int | None = None, text: str = ""
+    ) -> str:
+        self._window_request += 1
+        number = self._window_request
+        reply: asyncio.Future[str] = asyncio.get_running_loop().create_future()
+        self._window_replies[number] = reply
+        self._send(WindowsRequestEvent(id=number, action=action, window=window, text=text))
+        try:
+            return await asyncio.wait_for(reply, _WINDOWS_SECONDS)
+        except TimeoutError:
+            return "Error: the GNOME extension did not answer, so this is unavailable now."
+        finally:
+            del self._window_replies[number]
 
     async def _answer_with_screen(
         self,
@@ -732,9 +814,9 @@ class DesktopController:
         loop = asyncio.get_running_loop()
         future: asyncio.Future[bool] = loop.create_future()
         self._approval_future = future
-        self._approval_is_desktop = desktop
+        self._approval_request = req
 
-        self._set_state(ServerState.APPROVAL_REQUIRED, "Approval required")
+        self._set_state(ServerState.APPROVAL_REQUIRED, _ANSWER_HINT[req.tool == WAIT_TOOL])
         self._send(
             ToolApprovalRequiredEvent(
                 tool=req.tool,
@@ -746,39 +828,89 @@ class DesktopController:
                 task_scope=desktop,
             )
         )
-        asking = (
-            asyncio.create_task(self._ask_by_voice(req, generation, future))
-            if self._by_voice
-            else None
-        )
+        if self._by_voice:
+            self._asking = asyncio.create_task(self._ask_by_voice(req, generation, future))
         try:
             approved = await future
         finally:
+            asking, self._asking = self._asking, None
             if asking is not None:
                 asking.cancel()
                 await asyncio.gather(asking, return_exceptions=True)
             if self._approval_future is future:
-                self._approval_future = None
+                self._approval_future = self._approval_request = None
 
         if generation == self._generation:
             self._set_state(ServerState.THINKING, "Running..." if approved else "Thinking...")
         return approved
 
+    def _answer_now(self) -> None:
+        """Handle the shortcut while something waits for the user."""
+        req, future = self._approval_request, self._approval_future
+        if req is None or future is None or future.done():
+            return
+        if req.tool == WAIT_TOOL:
+            self._resolve_approval(True)
+        elif self._question is not None:
+            self._question.cancel()  # Stop talking and listen.
+        elif self._asking is None or self._asking.done():
+            self._asking = asyncio.create_task(
+                self._ask_by_voice(req, self._generation, future, silent=True)
+            )
+
+    async def _say(self, text: str) -> None:
+        """Speak after what was already being said. The shortcut skips both."""
+
+        async def play() -> None:
+            if self._speaker is not None:
+                await self._speaker.drain()  # Never talk over ourselves or into the reply.
+            await speech.speak(text, self._language, self._config.voice.voice)
+
+        question = self._question = asyncio.create_task(play())
+        try:
+            await asyncio.wait({question})
+            if not question.cancelled():
+                question.result()
+            elif self._speaker is not None:
+                skipped = self._speaker
+                self._speaker = speech.Speaker(self._language, self._config.voice.voice)
+                await skipped.stop()
+        finally:
+            self._question = None
+            question.cancel()
+            await asyncio.gather(question, return_exceptions=True)
+
     async def _ask_by_voice(
-        self, req: ApprovalRequest, generation: int, future: asyncio.Future[bool]
+        self,
+        req: ApprovalRequest,
+        generation: int,
+        future: asyncio.Future[bool],
+        *,
+        silent: bool = False,
     ) -> None:
         """Ask aloud and accept a clear yes or no. The buttons keep working meanwhile."""
         try:
-            if self._speaker is not None:
-                await self._speaker.drain()  # Never talk over ourselves or into the reply.
+            if req.tool == WAIT_TOOL:
+                await self._say(req.spoken)
+                return
+            action = voice_approval.describe(req.tool, req.spoken, req.command, self._language)
+            described = req.tool == "run_command" and req.spoken
+            warning = voice_approval.caution(req.warning, self._language) if described else ""
             for attempt in range(2):
-                text = voice_approval.question(
-                    req.spoken or req.command, self._language, retry=attempt > 0
-                )
-                # The microphone opens after playback, so the question cannot answer itself.
-                await speech.speak(text, self._language, self._config.voice.voice)
+                if attempt or not silent:
+                    # The microphone opens after playback, so the question cannot answer itself.
+                    await self._say(
+                        voice_approval.question(
+                            action, self._language, warning=warning, retry=attempt > 0
+                        )
+                    )
                 await asyncio.sleep(_ECHO_SECONDS)
-                reply = await self._listen_for_reply()
+                self._set_state(ServerState.APPROVAL_REQUIRED, "Listening. Say yes or no.")
+                try:
+                    reply = await self._listen_for_reply()
+                finally:
+                    if not future.done():
+                        self._set_state(ServerState.APPROVAL_REQUIRED, _ANSWER_HINT[False])
                 answer = voice_approval.parse_reply(reply)
                 log.info("Spoken approval for %s: %s", req.tool, answer)
                 if generation != self._generation or future.done():
@@ -831,7 +963,12 @@ class DesktopController:
 
     def _resolve_approval(self, approved: bool, *, for_task: bool = False) -> None:
         if self._approval_future is not None and not self._approval_future.done():
-            if approved and for_task and self._approval_is_desktop:
+            if (
+                approved
+                and for_task
+                and self._approval_request is not None
+                and self._approval_request.tool in DESKTOP_TOOL_NAMES
+            ):
                 # Bound to this request's generation, so it ends with the request.
                 self._desktop_allowed = self._generation
             self._approval_future.set_result(approved)
@@ -1141,6 +1278,7 @@ class DesktopServer:
         self._server: Any = None
         self._token = secrets.token_urlsafe(32)
         self._owner: Any = None
+        self._reminders_task: asyncio.Task[None] | None = None
 
     @property
     def controller(self) -> DesktopController:
@@ -1159,6 +1297,7 @@ class DesktopServer:
         if self._config.server.host not in {"localhost", "127.0.0.1", "::1"}:
             raise Vox2AIError("The desktop server must listen on loopback.")
         self._controller.set_broadcast(self._broadcast, loop)
+        self._reminders_task = asyncio.create_task(self._controller.reminders.run())
         self._server = await websockets.serve(
             self._handle_client,
             self._config.server.host,
@@ -1178,6 +1317,8 @@ class DesktopServer:
         )
 
     async def stop(self) -> None:
+        if self._reminders_task is not None:
+            self._reminders_task.cancel()
         await self._controller._handle_cancel()
         self._controller._stop_audio_test()
         self._controller._clear_screens()
@@ -1246,6 +1387,7 @@ def run_server(host: str | None = None, port: int | None = None) -> None:
     async def _run() -> None:
         server = DesktopServer(config)
         await server.start()
+        await accessibility.enable()
         try:
             await asyncio.Future()
         finally:

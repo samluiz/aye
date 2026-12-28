@@ -8,7 +8,24 @@ import {Connection} from './connection.js';
 import {State} from './state.js';
 
 const MAX_WAVEFORM_BARS = 14;
-const DESKTOP_TOOLS = ['screen', 'mouse', 'keyboard'];
+const DESKTOP_TOOLS = ['screen', 'mouse', 'keyboard', 'controls'];
+const WAIT_TOOL = 'wait_for_user';
+
+// Ends the text being written, so that the next one starts a new entry.
+function closeText(messages) {
+    return messages.map(message => message.streaming ? {...message, streaming: false} : message);
+}
+
+// The full answer repeats what was already shown between the steps of this request.
+function lastPart(messages, answer) {
+    const start = messages.findLastIndex(message => message.role === 'user') + 1;
+    let rest = answer.trim();
+    for (const {role, text} of messages.slice(start)) {
+        if (role === 'assistant' && rest.startsWith(text.trim()))
+            rest = rest.slice(text.trim().length).trim();
+    }
+    return rest;
+}
 
 export const Controller = class Controller {
     constructor(settings, soundFeedback = null, notifications = null) {
@@ -22,6 +39,7 @@ export const Controller = class Controller {
         this._captureTimer = null;
         this._approvalTimer = null;
         this._approvalGeneration = 0;
+        this._answering = false;
 
         this.state = {
             status: State.DISCONNECTED,
@@ -37,6 +55,9 @@ export const Controller = class Controller {
             speaking: false,
             voice: false,
             desktop: false,
+            controlling: false, // Using the mouse and keyboard in this request
+            waitingFor: '',     // What the user was asked to do themselves
+            paused: false,      // Held because the user moved the mouse
             error: '',
             toast: '',
         };
@@ -48,6 +69,24 @@ export const Controller = class Controller {
 
     offUpdate(fn) {
         this._listeners.delete(fn);
+    }
+
+    setWindowsHandler(handler) {
+        this._windows = handler;
+    }
+
+    // True while a step is moving the pointer or typing.
+    get desktopBusy() {
+        return this.state.messages.some(m => m.running && DESKTOP_TOOLS.includes(m.tool));
+    }
+
+    pause() {
+        this._send({type: 'pause'});
+    }
+
+    resume() {
+        this._setState({paused: false});
+        this._send({type: 'resume'});
     }
 
     setPopupHandler(handler) {
@@ -66,6 +105,11 @@ export const Controller = class Controller {
 
     _setState(patch) {
         Object.assign(this.state, patch);
+        const {status, desktop, pendingApproval} = this.state;
+        // The indicator must never outlive the desktop session.
+        if (!desktop || [State.IDLE, State.LISTENING, State.DISCONNECTED].includes(status))
+            this.state.controlling = false;
+        this.state.waitingFor = pendingApproval?.tool === WAIT_TOOL ? pendingApproval.summary : '';
         this._notify();
     }
 
@@ -121,6 +165,7 @@ export const Controller = class Controller {
                 statusMessage: 'Backend offline',
                 voice: false,
                 desktop: false,
+                paused: false,
                 pendingApproval: null,
             });
         } else {
@@ -184,6 +229,7 @@ export const Controller = class Controller {
     }
 
     cancel() {
+        this._answering = false;
         this._clearApprovalDispatch();
         if (this._captureTimer) {
             GLib.source_remove(this._captureTimer);
@@ -196,6 +242,7 @@ export const Controller = class Controller {
             pendingApproval: null,
             voice: false,
             desktop: false,
+            paused: false,
             speaking: false,
             attachedScreen: null,
             messages: this.state.messages.map(message => ({...message, streaming: false, running: false})),
@@ -324,6 +371,7 @@ export const Controller = class Controller {
             this._setState({
                 voice: !!event.voice,
                 desktop: !!event.desktop,
+                paused: !!event.paused,
             });
             break;
         case 'state':
@@ -351,8 +399,9 @@ export const Controller = class Controller {
             // An open popup would cover the target and take keyboard focus.
             if (DESKTOP_TOOLS.includes(event.tool))
                 this._popupHandler?.close();
+            // Text that comes after this step goes below it.
             const messages = [
-                ...this.state.messages,
+                ...closeText(this.state.messages),
                 {
                     role: 'tool',
                     tool: event.tool,
@@ -362,7 +411,10 @@ export const Controller = class Controller {
                     output: '',
                 },
             ];
-            this._setState({messages});
+            this._setState({
+                messages,
+                controlling: this.state.controlling || DESKTOP_TOOLS.includes(event.tool),
+            });
             break;
         }
 
@@ -409,45 +461,56 @@ export const Controller = class Controller {
                     taskScope: !!event.task_scope,
                 },
             });
-            if (this._popupHandler)
-                this._popupHandler.open();
+            // While the user does a step, the popup would cover the page and take the keyboard.
+            if (event.tool === WAIT_TOOL)
+                this._popupHandler?.close();
+            else
+                this._popupHandler?.open();
             break;
 
         case 'answer_start': {
-            const messages = [
-                ...this.state.messages.map(message => message.streaming ? {...message, streaming: false} : message),
-                {role: 'assistant', text: '', streaming: true},
-            ];
-            this._setState({messages, pendingApproval: null});
+            this._answering = true;
+            this._setState({messages: closeText(this.state.messages), pendingApproval: null});
             break;
         }
 
         case 'answer_delta': {
+            if (!this._answering)
+                break;
             const messages = [...this.state.messages];
-            const index = messages.findLastIndex(message => message.role === 'assistant' && message.streaming);
-            const last = messages[index];
-            if (last) {
-                messages[index] = {
-                    ...last,
-                    text: `${last.text}${event.delta || ''}`,
-                };
-                this._setState({messages});
+            const index = messages.findLastIndex(message => message.streaming);
+            if (index >= 0) {
+                const last = messages[index];
+                messages[index] = {...last, text: `${last.text}${event.delta || ''}`};
+            } else {
+                const text = String(event.delta || '').trimStart();
+                if (!text)
+                    break;
+                messages.push({role: 'assistant', text, streaming: true});
             }
+            this._setState({messages});
             break;
         }
 
+        case 'windows_request':
+            if (event.action === 'screenshot')
+                this._popupHandler?.close();
+            Promise.resolve(this._windows?.(event.action, event.window, event.text) ?? 'Error: unavailable')
+                .then(result => this._send({type: 'windows_reply', id: event.id, result}));
+            break;
+
         case 'answer_done': {
             this._clearApprovalDispatch();
-            const messages = [...this.state.messages];
-            const index = messages.findLastIndex(message => message.role === 'assistant' && message.streaming);
-            const last = messages[index];
-            const finalText = String(event.text ?? (last?.streaming ? last.text : ''));
-            if (index >= 0)
-                messages.splice(index, 1);
-            if (finalText) {
-                messages.push({role: 'assistant', text: finalText, streaming: false});
+            this._answering = false;
+            let messages = closeText(this.state.messages);
+            let finalText = messages.at(-1)?.role === 'assistant' ? messages.at(-1).text : '';
+            if (event.text !== undefined) {
+                messages = this.state.messages.filter(message => !message.streaming);
+                finalText = lastPart(messages, String(event.text));
+                if (finalText)
+                    messages.push({role: 'assistant', text: finalText, streaming: false});
             }
-            this._setState({messages, pendingApproval: null});
+            this._setState({messages, pendingApproval: null, controlling: false});
             this._popupHandler?.open();
             this._notifications?.notify('vox2ai', finalText.slice(0, 120));
             break;
@@ -481,9 +544,14 @@ export const Controller = class Controller {
             break;
 
         case 'error':
+            this._answering = false;
             this._clearApprovalDispatch();
             this._sound?.playError();
-            this._setState({error: String(event.message || 'Unknown error'), pendingApproval: null});
+            this._setState({
+                messages: closeText(this.state.messages),
+                error: String(event.message || 'Unknown error'),
+                pendingApproval: null,
+            });
             this._popupHandler?.open();
             break;
         }

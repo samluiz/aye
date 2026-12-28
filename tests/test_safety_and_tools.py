@@ -53,12 +53,19 @@ def test_classify_command_risk() -> None:
     assert classify_command_risk("rm -rf /tmp/x") == "high"
 
 
-def test_default_registry_has_five_tools_with_schemas() -> None:
+def test_default_registry_tools_with_schemas() -> None:
     registry = build_default_registry(SafetyConfig())
     names = {t.name for t in registry.available()}
-    assert names == {"run_command", "read_file", "write_file", "clipboard", "open_target"}
+    assert names == {
+        "run_command",
+        "read_file",
+        "write_file",
+        "clipboard",
+        "open_target",
+        "remember",
+    }
     schemas = registry.openai_schemas()
-    assert len(schemas) == 5
+    assert len(schemas) == 6
     for schema in schemas:
         assert schema["type"] == "function"
         assert "parameters" in schema["function"]

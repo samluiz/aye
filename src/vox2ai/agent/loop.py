@@ -7,13 +7,15 @@ import json
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from vox2ai import accounts, subscriptions
+from vox2ai.accessibility import is_risky_label
 from vox2ai.agent.prompt import build_system_prompt
 from vox2ai.agent.sanitizer import sanitize_answer
 from vox2ai.agent.tool_registry import ToolRegistry
-from vox2ai.agent.tools_base import RiskLevel, Tool
+from vox2ai.agent.tools_base import RiskLevel, Tool, ToolResult
 from vox2ai.commands import (
     CommandRisk,
     classify_command_risk,
@@ -23,16 +25,17 @@ from vox2ai.commands import (
     is_destructive_text,
     is_sensitive_read,
     requires_approval,
+    risky_words,
 )
 from vox2ai.config import SafetyConfig
-from vox2ai.desktop_control import DESKTOP_TOOL_NAMES, DESKTOP_TOOLS, DesktopControl
-from vox2ai.llm import LLMClient, ToolCall
+from vox2ai.desktop_control import DESKTOP_TOOL_NAMES, DESKTOP_TOOLS, WAIT_TOOL, DesktopControl
+from vox2ai.llm import HARD_TOOL_LIMIT, MAX_TOOL_STEPS, LLMClient, ToolCall
 from vox2ai.providers import TEXT_ONLY
 
 log = logging.getLogger(__name__)
 
-DEFAULT_MAX_ITERATIONS = 8
 _POPUP_CLOSE_SECONDS = 0.25
+_SETTLE_SECONDS = 0.5  # Let the window react before looking at the result of a step.
 
 
 @dataclass(frozen=True)
@@ -43,9 +46,72 @@ class ApprovalRequest:
     risk: CommandRisk
     detail: str
     spoken: str = ""  # What to say when asking by voice, if clearer than the command.
+    warning: str = ""  # Checked by us, not by the model, and read aloud after "spoken".
 
 
 ApprovalCallback = Callable[[ApprovalRequest], Awaitable[bool]]
+
+
+PauseCallback = Callable[[], Awaitable[bool]]
+WindowsCallback = Callable[[dict[str, Any]], Awaitable[str]]
+
+WINDOWS_TOOL: dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "windows",
+        "description": "List and arrange the open windows. Call list first to get ids. close asks "
+        "the app to close, and it may still ask about unsaved work. minimize without id "
+        "shows the desktop. workspace switches to a workspace, counted from 1. "
+        "screenshot saves the whole screen to a file and returns its path. brightness sets the "
+        "screen brightness to id, from 1 to 100, and without id returns it.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "list",
+                        "focus",
+                        "minimize",
+                        "maximize",
+                        "restore",
+                        "left_half",
+                        "right_half",
+                        "close",
+                        "workspace",
+                        "screenshot",
+                        "brightness",
+                    ],
+                },
+                "id": {
+                    "type": "integer",
+                    "description": "Window id, workspace number or brightness.",
+                },
+            },
+            "required": ["action"],
+            "additionalProperties": False,
+        },
+    },
+}
+
+
+def _step_label(name: str, args: dict[str, Any], controls: list[str] | None = None) -> str:
+    """Describe a desktop step for the conversation."""
+    if name == "controls":
+        names = ", ".join(f"“{control[:40]}”" for control in controls or [] if control)
+        if args.get("action") == "press":
+            return f"Pressed {names or 'a control'}"
+        if args.get("action") == "type":
+            return f"Typed “{' '.join(str(args.get('text', '')).split())[:60]}”"
+        return "Read the window"
+    if name == "screen":
+        return "Looked at the screen"
+    if name == "mouse":
+        return "Scrolled" if args.get("action") == "scroll" else "Clicked"
+    if keys := args.get("keys"):
+        return "Pressed " + "+".join(map(str, keys))
+    text = " ".join(str(args.get("text", "")).split())
+    return f"Typed “{text[:60]}{'…' if len(text) > 60 else ''}”"
 
 
 class AgentLoop:
@@ -61,11 +127,15 @@ class AgentLoop:
         screen_context: bool = False,
         spoken: bool = False,
         on_delta: Callable[[str], None] | None = None,
-        max_iterations: int = DEFAULT_MAX_ITERATIONS,
+        max_iterations: int = HARD_TOOL_LIMIT,
         on_tool_start: Callable[[str, str], None] | None = None,
         on_tool_finish: Callable[[str, bool, str, str], None] | None = None,
         request_approval: ApprovalCallback | None = None,
+        wait_if_paused: PauseCallback | None = None,
+        manage_windows: WindowsCallback | None = None,
     ) -> None:
+        self._wait_if_paused = wait_if_paused
+        self._manage_windows = manage_windows
         self.desktop = desktop
         self._spoken = spoken
         self._screen_context = screen_context or desktop is not None
@@ -78,6 +148,8 @@ class AgentLoop:
         self._on_tool_finish = on_tool_finish
         self._request_approval = request_approval
         self._cancelled = False
+        self._steps = 0
+        self._read_outside = False  # Whether this request saw text the user did not write.
 
     def cancel(self) -> None:
         self._cancelled = True
@@ -96,14 +168,25 @@ class AgentLoop:
             system += (
                 "\nYour reply is read aloud. Answer in one to three short spoken sentences, "
                 "without Markdown, lists, code or URLs, unless the user asks for detail. "
-                "Before using tools, say what you will do in a few words."
+                "Before using tools, say what you will do in a few words. Never ask for "
+                "permission in your reply, because vox2ai asks when it is needed."
             )
         tools = self._registry.openai_schemas()
+        if self._manage_windows is not None:
+            tools.append(WINDOWS_TOOL)
         if self.desktop:
             tools.extend(DESKTOP_TOOLS)
             system += (
-                "\nUse screen before every desktop input and verify the result with screen. "
-                "Never infer coordinates from a user attachment. Stop if permission is denied."
+                "\nTo use an app, prefer commands and open_target when they can do the job. "
+                "Otherwise read the active window with controls, and press or type there. Use "
+                "screen and mouse only for what controls cannot reach. Use windows to bring the "
+                "right window to the front first. Check the result of each step. Never infer "
+                "coordinates from a user attachment. Stop if permission is denied. "
+                "Never type passwords or codes, and never ask for them. Call "
+                f"{WAIT_TOOL} instead. Never enter the user's e-mail, phone, address or other "
+                "personal data unless they gave it in this conversation or asked you to remember "
+                "it. The colored frame around the screen and the vox2ai item in the top bar are "
+                "ours, so ignore them."
             )
         return system, tools
 
@@ -124,6 +207,8 @@ class AgentLoop:
         messages: list[dict[str, Any]] = [{"role": "system", "content": system}]
         if history:
             messages.extend(history)
+        # Kept out of the system prompt, which must stay the same to reuse a warm provider.
+        user_prompt = f"{user_prompt}\n\n[Local time: {datetime.now():%A %Y-%m-%d %H:%M}]"
         messages.append(
             {
                 "role": "user",
@@ -188,7 +273,7 @@ class AgentLoop:
                 if self._cancelled:
                     return "Cancelled."
                 tool_text = await self._handle_tool_call(tc)
-                if tc.name == "screen" and tool_text.startswith("data:image/png;base64,"):
+                if tool_text.startswith("data:image/png;base64,"):
                     frame = tool_text
                     tool_text = "Screen captured. Image follows."
                 messages.append(
@@ -212,10 +297,19 @@ class AgentLoop:
     async def _handle_tool_call(self, tc: ToolCall) -> str:
         if self._cancelled:
             return "Cancelled."
+        self._steps += 1
+        if self._steps > MAX_TOOL_STEPS:
+            return "Step limit reached. Use no more tools. Say what is done and what is left."
+        if self.desktop and tc.name == WAIT_TOOL:
+            return await self._wait_for_user(self.desktop, tc)
         if self.desktop and tc.name in DESKTOP_TOOL_NAMES:
             arguments = dict(tc.arguments)
             sensitive = str(arguments.pop("sensitive", "") or "").strip()[:200]
             typed = str(arguments.get("text", ""))
+            acts_on_controls = tc.name == "controls" and arguments.get("action") != "read"
+            controls = await self.desktop.labels(arguments) if acts_on_controls else []
+            if not sensitive and arguments.get("action") == "press":
+                sensitive = ", ".join(name for name in controls if is_risky_label(name))[:200]
             risky = (
                 bool(sensitive)
                 or is_destructive_text(typed)
@@ -224,8 +318,12 @@ class AgentLoop:
             summary = (
                 "Share the selected monitor with your AI provider"
                 if tc.name == "screen"
+                else f"{_step_label(tc.name, arguments, controls)} in the active window"
+                if tc.name == "controls"
                 else f"{tc.name} {json.dumps(arguments, ensure_ascii=False)}"
             )
+            if sensitive:
+                summary = f"{sensitive} ({_step_label(tc.name, arguments, controls)})"
             req = ApprovalRequest(
                 tc.name,
                 summary,
@@ -235,7 +333,8 @@ class AgentLoop:
                 "clicking and typing until this request ends.",
                 spoken=sensitive or (typed if risky else ""),
             )
-            automatic = self._safety.command_approval == "auto" and not risky
+            looks_after = self._safety.command_approval == "auto"
+            automatic = looks_after and not risky
             if self._cancelled or not (
                 automatic or (self._request_approval and await self._request_approval(req))
             ):
@@ -243,27 +342,53 @@ class AgentLoop:
                 return "Desktop action declined. Stop."
             if self._cancelled:
                 return "Cancelled."
-            self._emit_tool_start(tc.name, summary)
+            if self._wait_if_paused is not None and await self._wait_if_paused():
+                if self._cancelled:
+                    return "Cancelled."
+                if tc.name in {"mouse", "keyboard"} or acts_on_controls:
+                    return (
+                        "The user took over the mouse and then handed it back, so this step was "
+                        "not done. Look again before going on."
+                    )
+            label = _step_label(tc.name, arguments, controls)
+            self._emit_tool_start(tc.name, label)
             # The popup closes on tool start. Let it leave before touching the desktop.
             await asyncio.sleep(_POPUP_CLOSE_SECONDS)
             if self._cancelled:
                 return "Cancelled."
             output = await self.desktop.execute(tc.name, arguments)
-            ok = output.startswith(("data:image/png;base64,", "Desktop step completed"))
-            self._emit_tool_finish(tc.name, ok, summary, "" if ok else output)
+            self._read_outside = True
+            ok = output.startswith(("data:image/png;base64,", "Desktop step completed", "Window: "))
+            self._emit_tool_finish(tc.name, ok, label, "" if ok else output)
+            if ok and looks_after and (acts_on_controls or tc.name in {"mouse", "keyboard"}):
+                # Showing the result right away saves the model one round trip per step.
+                await asyncio.sleep(_SETTLE_SECONDS)
+                if self._cancelled:
+                    return "Cancelled."
+                if acts_on_controls:
+                    return await self.desktop.execute("controls", {"action": "read"})
+                return await self.desktop.execute("screen", {})
             return output
+        if tc.name == "windows" and self._manage_windows is not None:
+            return await self._use_windows(self._manage_windows, tc.arguments)
         tool = self._registry.get(tc.name)
         if tool is None:
             return f"Error: unknown tool '{tc.name}'."
 
-        summary = tool.summarize(tc.arguments)
+        summary = label = tool.summarize(tc.arguments)
+        command = ""
+        if tool.name == "run_command":  # Say what it is for. The details have the command.
+            purpose = " ".join(str(tc.arguments.get("purpose", "")).split())[:100]
+            if purpose:
+                label = purpose[0].upper() + purpose[1:]
+                command = f"$ {tc.arguments.get('command', '')}\n"
 
         # 1. Hard-block dangerous shell commands before anything else.
         if tool.name == "run_command":
             cmd = str(tc.arguments.get("command", "")).strip()
             if is_blocked(cmd, self._safety):
                 msg = f"Blocked by safety policy: {cmd}"
-                self._emit_tool_finish(tool.name, False, summary, msg)
+                self._emit_tool_finish(tool.name, False, label, msg)
                 return f"Error: {msg}"
 
         # 2. Enforce real async user approval for mutating / unapproved actions.
@@ -278,15 +403,72 @@ class AgentLoop:
             if self._cancelled:
                 return "Cancelled."
             if not approved:
-                self._emit_tool_finish(tool.name, False, summary, "Declined by user.")
+                self._emit_tool_finish(tool.name, False, label, f"{command}Declined by user.")
                 return "User declined this action."
 
         # 3. Execute tool in worker thread.
-        self._emit_tool_start(tool.name, summary)
-        result = await asyncio.to_thread(tool.execute, **tc.arguments)
-        output_preview = (result.output or result.error)[:500]
-        self._emit_tool_finish(tool.name, result.success, summary, output_preview)
+        self._emit_tool_start(tool.name, label)
+        result = await self._through_extension(tool.name, tc.arguments)
+        if result is None:
+            result = await asyncio.to_thread(tool.execute, **tc.arguments)
+        output_preview = command + (result.output or result.error)[:500]
+        self._emit_tool_finish(tool.name, result.success, label, output_preview)
+        self._read_outside |= tool.name not in {"remember", "remind", "open_target"}
         return result.to_message_text()
+
+    async def _wait_for_user(self, desktop: DesktopControl, tc: ToolCall) -> str:
+        """Pause until the user says they are done. Nothing is captured meanwhile."""
+        message = " ".join(str(tc.arguments.get("message", "")).split())[:300]
+        message = message or "Finish this step, then continue."
+        req = ApprovalRequest(WAIT_TOOL, message, message, "low", "", spoken=message)
+        done = self._request_approval is not None and await self._request_approval(req)
+        if self._cancelled:
+            return "Cancelled."
+        self._emit_tool_finish(WAIT_TOOL, done, message, "")
+        if not done:
+            return "The user did not do this. Stop and ask how to go on."
+        if self._safety.command_approval != "auto":
+            return "The user is done. Capture the screen to see the result."
+        await asyncio.sleep(_SETTLE_SECONDS)
+        return "Cancelled." if self._cancelled else await desktop.execute("screen", {})
+
+    async def _through_extension(self, tool: str, args: dict[str, Any]) -> ToolResult | None:
+        """Let GNOME do what it does better. Return None to run the tool as usual."""
+        if self._manage_windows is None:
+            return None
+        if tool == "open_target":
+            # Without this, GNOME may leave the new window behind the others.
+            await self._manage_windows({"action": "expect_window"})
+        elif tool == "clipboard":
+            writing = args.get("action") == "write"
+            action = "write_clipboard" if writing else "read_clipboard"
+            text = str(args.get("content", ""))
+            output = await self._manage_windows({"action": action, "text": text})
+            if not output.startswith("Error"):
+                return ToolResult(success=True, output=output or "(clipboard is empty)")
+        return None
+
+    async def _use_windows(self, manage: WindowsCallback, args: dict[str, Any]) -> str:
+        action = str(args.get("action", ""))
+        if action not in WINDOWS_TOOL["function"]["parameters"]["properties"]["action"]["enum"]:
+            return "Error: unknown action."  # The extension has others, which only vox2ai uses.
+        summary = {
+            "brightness": "Screen brightness",
+            "list": "List the open windows",
+            "screenshot": "Take a screenshot",
+        }.get(action, f"Window: {action.replace('_', ' ')}")
+        if self._safety.command_approval != "auto" and action == "close":
+            req = ApprovalRequest("windows", summary, summary, "medium", "")
+            if self._request_approval is None or not await self._request_approval(req):
+                return "User declined this action."
+        if self._cancelled:
+            return "Cancelled."
+        self._emit_tool_start("windows", summary)
+        output = await manage(args)
+        ok = not output.startswith("Error")
+        self._read_outside |= action == "list"
+        self._emit_tool_finish("windows", ok, summary, "" if ok else output)
+        return output
 
     def _needs_approval(self, tool: Tool, args: dict[str, Any]) -> bool:
         if self._safety.command_approval == "auto":
@@ -294,9 +476,12 @@ class AgentLoop:
             if tool.name == "run_command":
                 return requires_approval(str(args.get("command", "")), self._safety)
             if tool.name == "write_file":
-                return is_dangerous_write(path)
+                return is_dangerous_write(path, append=args.get("append") is True)
             if tool.name == "read_file":
                 return is_sensitive_read(path)
+            if tool.name == "remember":
+                # A page or file must not be able to plant a lasting note.
+                return self._read_outside and args.get("action") == "save"
             if tool.name == "open_target":
                 return is_dangerous_target(str(args.get("target", "")))
             return False
@@ -325,6 +510,8 @@ class AgentLoop:
                 command=cmd,
                 risk=classify_command_risk(cmd),
                 detail=f"Working directory: {self._safety.working_directory}",
+                spoken=" ".join(str(args.get("purpose", "")).split())[:100],
+                warning=", ".join(risky_words(cmd)),
             )
         if tool.name == "write_file":
             path = str(args.get("path", ""))
@@ -336,6 +523,8 @@ class AgentLoop:
                 risk="medium",
                 detail=f"Writes {len(content)} characters to {path}",
             )
+        if tool.name in {"remember", "remind"}:
+            return ApprovalRequest(tool.name, summary, summary, "low", "")
         if tool.name in {"clipboard", "read_file"}:
             return ApprovalRequest(
                 tool.name,
@@ -348,9 +537,9 @@ class AgentLoop:
         return ApprovalRequest(
             tool=tool.name,
             summary=summary,
-            command=f"xdg-open {target}",
+            command=f"open {target}",
             risk="low",
-            detail=f"Opens {target} in default desktop app",
+            detail="Opens an app, page or file on your desktop",
         )
 
     def _emit_tool_start(self, tool: str, summary: str) -> None:

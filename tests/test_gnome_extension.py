@@ -335,28 +335,103 @@ assert.equal(sent.some(payload => payload.type === 'set_desktop'), false);
     )
 
 
-def test_answer_stream_survives_interleaved_tool_events() -> None:
+def test_steps_stay_between_the_texts_around_them() -> None:
     _run_js(
         "import assert from 'node:assert/strict';\n"
         + _module_source("lib/state.js")
         + _module_source("lib/controller.js")
         + """
-for (const final of [{}, {text: 'Canonical final reply'}]) {
+const run = (answer, cut = false) => {
     const controller = new Controller(null);
-    controller._onBackendEvent({type: 'answer_start'});
-    controller._onBackendEvent({type: 'answer_delta', delta: 'Before '});
-    controller._onBackendEvent({type: 'tool_started', tool: 'mouse'});
-    controller._onBackendEvent({type: 'answer_delta', delta: 'during '});
-    controller._onBackendEvent({type: 'tool_finished', tool: 'mouse', success: true});
-    controller._onBackendEvent({type: 'answer_delta', delta: 'after'});
-    const streaming = controller.state.messages.find(message => message.streaming);
-    assert.equal(streaming.text, 'Before during after');
-    controller._onBackendEvent({type: 'answer_done', ...final});
-    assert.equal(controller.state.messages.some(message => message.streaming), false);
-    const replies = controller.state.messages.filter(message => message.role === 'assistant');
-    assert.equal(replies.length, 1);
-    assert.equal(controller.state.messages.at(-1).text, final.text ?? 'Before during after');
-    assert.equal(controller.state.messages[0].role, 'tool');
+    const event = (type, rest = {}) => controller._onBackendEvent({type, ...rest});
+    event('transcript', {text: 'Por que o Zen não abre?'});
+    event('answer_start');
+    event('answer_delta', {delta: 'Vou ver '});
+    event('answer_delta', {delta: 'os logs.'});
+    event('tool_started', {tool: 'run_command', summary: 'Ler os logs'});
+    event('tool_finished', {tool: 'run_command', success: true, output: 'x'});
+    event('answer_delta', {delta: '\\n\\nPronto, '});
+    assert.equal(controller.state.messages.at(-1).streaming, true);
+    if (cut)
+        return controller;
+    event('answer_delta', {delta: 'abriu.'});
+    event('answer_done', answer);
+    assert.equal(controller.state.messages.some(m => m.streaming), false);
+    return controller.state.messages.map(m => m.role === 'tool' ? `[${m.summary}]` : m.text);
+};
+const expected = ['Por que o Zen não abre?', 'Vou ver os logs.', '[Ler os logs]', 'Pronto, abriu.'];
+assert.deepEqual(run({text: 'Vou ver os logs.\\n\\nPronto, abriu.'}), expected); // Claude
+assert.deepEqual(run({text: 'Pronto, abriu.'}), expected); // Providers that return only the end
+assert.deepEqual(run({}), expected);
+
+const cancelled = run({}, true);
+cancelled.cancel();
+const before = cancelled.state.messages.length;
+cancelled._onBackendEvent({type: 'answer_delta', delta: 'late'});
+assert.equal(cancelled.state.messages.length, before);
+"""
+    )
+
+
+def test_indicator_follows_desktop_control_and_waiting() -> None:
+    _run_js(
+        "import assert from 'node:assert/strict';\n"
+        + _module_source("lib/state.js")
+        + _module_source("lib/controller.js")
+        + """
+const controller = new Controller(null);
+const popup = [];
+controller._connection = {send: () => true};
+controller.setPopupHandler({open: () => popup.push('open'), close: () => popup.push('close')});
+controller._onConnectionState('connected');
+const event = payload => controller._onBackendEvent(payload);
+const start = () => {
+    event({type: 'session', voice: false, desktop: true});
+    event({type: 'state', state: 'thinking'});
+    event({type: 'tool_started', tool: 'mouse'});
+    assert.equal(controller.state.controlling, true);
+};
+event({type: 'session', voice: false, desktop: true});
+event({type: 'state', state: 'thinking'});
+event({type: 'tool_started', tool: 'open_target'});
+assert.equal(controller.state.controlling, false);
+start();
+popup.length = 0;
+event({type: 'state', state: 'approval_required'});
+event({type: 'tool_approval_required', tool: 'wait_for_user', summary: 'Sign in'});
+assert.equal(controller.state.waitingFor, 'Sign in');
+assert.deepEqual(popup, ['close']); // The user needs the page and the keyboard.
+controller.approveTool();
+assert.equal(controller.state.waitingFor, '');
+assert.equal(controller.state.controlling, true);
+for (const end of [
+    () => event({type: 'state', state: 'idle'}),
+    () => event({type: 'state', state: 'listening'}),
+    () => event({type: 'session', voice: false, desktop: false}),
+    () => controller.cancel(),
+    () => controller._onConnectionState('disconnected'),
+]) {
+    start();
+    end();
+    assert.equal(controller.state.controlling, false);
+    controller._onConnectionState('connected');
 }
+"""
+    )
+
+
+def test_ordinary_answers_are_never_shown_as_commands():
+    _run_js(
+        "import assert from 'node:assert/strict';\n"
+        + _module_source("lib/markdown/parseMarkdown.js")
+        + """
+const answer = 'Cidade preenchida; vou enviar.\\n\\n' +
+    '> Olá, João\\n\\n## Feito\\n---\\n```bash\\nls\\n```';
+assert.deepEqual(parseMarkdown(answer), [
+    {type: 'paragraph', text: 'Cidade preenchida; vou enviar.'},
+    {type: 'paragraph', text: 'Olá, João'},
+    {type: 'paragraph', text: '**Feito**'},
+    {type: 'code_block', language: 'bash', code: 'ls'},
+]);
 """
     )

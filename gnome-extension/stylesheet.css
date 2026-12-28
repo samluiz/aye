@@ -531,20 +531,6 @@
 
 /* ── Command chip ────────────────────────────── */
 
-.vox2ai-command-chip {
-  padding: 6px 8px;
-  margin: 4px 0;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.05);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
-}
-
-.vox2ai-command-chip-text {
-  font-family: monospace;
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.86);
-}
-
 /* ── Inline command card ─────────────────────── */
 
 .vox2ai-command-card {
@@ -607,15 +593,41 @@
   color: #ff5a64;
 }
 
-.vox2ai-command-result {
-  margin: 4px 0;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.04);
+.vox2ai-steps {
+  margin: 2px 0 2px 4px;
 }
 
-.vox2ai-command-result-output {
-  margin-top: 4px;
+.vox2ai-steps-line {
+  width: 1px;
+  background-color: rgba(255, 255, 255, 0.16);
+}
+
+.vox2ai-step {
+  padding: 3px 6px;
+  border-radius: 6px;
+}
+
+.vox2ai-step:hover, .vox2ai-step:focus {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+.vox2ai-step-row {
+  spacing: 7px;
+}
+
+.vox2ai-step-icon {
+  icon-size: 12px;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.vox2ai-step-label {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.vox2ai-step-failed {
+  font-size: 11px;
+  color: #ffb7aa;
 }
 
 /* ── Error ────────────────────────────────────────── */
@@ -624,4 +636,40 @@
   font-size: 13px;
   color: #ff8a8a;
   padding: 4px 0;
+}
+
+/* ── Desktop control indicator ────────────────────── */
+
+.vox2ai-frame {
+  border: 4px solid #ff7800;
+}
+
+.vox2ai-frame-waiting {
+  border-color: -st-accent-color;
+}
+
+.vox2ai-panel-label {
+  margin: 0 6px 0 2px;
+  font-weight: bold;
+  color: #ff9a3c;
+}
+
+.vox2ai-wait-card {
+  padding: 18px;
+  border-radius: 18px;
+  background-color: #36363a;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+}
+
+.vox2ai-wait-text {
+  font-size: 15px;
+  font-weight: bold;
+  color: #ffffff;
+  margin-bottom: 6px;
+}
+
+.vox2ai-wait-buttons {
+  spacing: 8px;
+  margin-top: 14px;
 }

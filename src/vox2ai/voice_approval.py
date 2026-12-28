@@ -6,12 +6,14 @@ import re
 import unicodedata
 
 # One pattern per meaning, matched against whole words without accents.
-_NO = re.compile(r"nao|no|nunca|cancel(?:a|ar|e)|pare|negativo|negado|nego|don't|dont|stop|deny")
+_NO = re.compile(
+    r"nao|no|nunca|cancel(?:a|ar|e)|pare|parar|negativo|negado|nego|don't|dont|stop|deny"
+)
 _YES = re.compile(
-    r"sim|confirm(?:o|ar|ado|ed)?|autoriz(?:o|ado)|aprov(?:o|ado)|yes|yeah|yep|approved?"
+    r"sim|pode|confirm(?:o|ar|ado|ed)?|autoriz(?:o|ado)|aprov(?:o|ado)|yes|yeah|yep|approved?"
 )
 _FILLER = re.compile(
-    r"pode|continuar|prosseguir|seguir|fazer|executar|mandar|ir|isso|com|certeza|claro|ok|okay"
+    r"continuar|prosseguir|seguir|fazer|executar|mandar|ir|isso|com|certeza|claro|ok|okay"
     r"|por|favor|eu|e|a|acao|go|ahead|please|do|it|i|sure"
 )
 
@@ -31,14 +33,43 @@ def parse_reply(text: str) -> bool | None:
     return None
 
 
-def question(action: str, language: str, *, retry: bool = False) -> str:
-    """Build the question read aloud before a risky action.
+# What to say for tools that have no description of their own.
+_ACTIONS = {
+    "write_file": ("gravar o arquivo {}", "write the file {}"),
+    "read_file": ("ler o arquivo {}", "read the file {}"),
+    "open_target": ("abrir {}", "open {}"),
+}
 
-    It asks for a phrase because Whisper often mishears a lone "sim".
-    """
-    action = " ".join(action.split())[:160]
+
+def describe(tool: str, spoken: str, command: str, language: str) -> str:
+    """Say in a few words what is about to happen. The card on screen has the details."""
+    portuguese = language.lower().startswith("pt")
+    if spoken:
+        return spoken
+    if tool in _ACTIONS:
+        target = command.partition(" ")[2].rstrip("/").rpartition("/")[2]
+        return _ACTIONS[tool][0 if portuguese else 1].format(target)
+    if tool in {"remember", "remind", "windows", "controls"}:
+        return "fazer o que está na tela" if portuguese else "do what is on the screen"
+    if len(command) <= 40:
+        return f"{'executar' if portuguese else 'run'} {command}"
+    return "executar o que está na tela" if portuguese else "do what is on the screen"
+
+
+def caution(risky: str, language: str) -> str:
+    """Add what vox2ai itself found, since the description comes from the model."""
     if language.lower().startswith("pt"):
-        start = "Não entendi." if retry else f"Preciso da sua confirmação para: {action}."
-        return f"{start} Diga: sim, pode continuar. Ou diga: não."
-    start = "I didn't catch that." if retry else f"I need your confirmation for: {action}."
-    return f"{start} Say: yes, go ahead. Or say: no."
+        return f"O comando usa {risky}." if risky else "Confira o comando na tela."
+    return f"The command uses {risky}." if risky else "Check the command on screen."
+
+
+def question(action: str, language: str, *, warning: str = "", retry: bool = False) -> str:
+    """Build the question read aloud before a risky action. Short, because the user waits."""
+    action = " ".join(action.split()).rstrip(".?!")[:120]
+    if language.lower().startswith("pt"):
+        if retry:
+            return "Não entendi. Diga: sim, pode continuar. Ou diga: não."
+        return f"Posso {action}? " + (f"{warning} " if warning else "") + "Sim ou não?"
+    if retry:
+        return "I didn't catch that. Say: yes, go ahead. Or say: no."
+    return f"May I {action}? " + (f"{warning} " if warning else "") + "Yes or no?"

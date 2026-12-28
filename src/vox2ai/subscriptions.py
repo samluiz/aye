@@ -21,7 +21,7 @@ from typing import Any
 
 from vox2ai.config import LLMConfig
 from vox2ai.errors import LLMError
-from vox2ai.llm import ToolCall
+from vox2ai.llm import HARD_TOOL_LIMIT, TOOL_LIMIT_MESSAGE, ToolCall
 
 _CLI = {"gemini": "agy", "claude": "claude", "opencode": "opencode"}
 _GO_PREFIX = "opencode-go/"
@@ -454,7 +454,6 @@ async def run_subscription(
 
 
 _MCP_PREFIX = "mcp__vox2ai__"
-_MAX_TOOL_CALLS = 24
 
 
 def _claude_content(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -531,8 +530,8 @@ async def _claude_turn(
         if params.get("name") not in names:
             return {**_tool_result("Unknown tool."), "isError": True}
         calls += 1
-        if calls > _MAX_TOOL_CALLS:
-            raise LLMError("Claude reached the tool limit for this turn.")
+        if calls > HARD_TOOL_LIMIT:
+            raise LLMError(TOOL_LIMIT_MESSAGE)
         call = ToolCall(
             id=str(rpc.get("id")),
             name=params["name"],

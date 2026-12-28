@@ -51,19 +51,18 @@ class ClipboardTool(Tool):
                 cmd = (
                     ["wl-copy"] if shutil.which("wl-copy") else ["xclip", "-selection", "clipboard"]
                 )
+                # wl-copy stays in the background to serve the text. Capturing its output would
+                # wait for it until the timeout.
                 proc = subprocess.run(
                     cmd,
                     input=content,
-                    capture_output=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
                     text=True,
                     timeout=5,
                 )
                 if proc.returncode != 0:
-                    return ToolResult(
-                        success=False,
-                        output="",
-                        error=proc.stderr.strip() or "Failed to write clipboard.",
-                    )
+                    return ToolResult(success=False, output="", error="Could not copy the text.")
                 return ToolResult(success=True, output=f"Copied {len(content)} chars to clipboard.")
 
             cmd = (

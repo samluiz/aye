@@ -82,7 +82,17 @@ export function parseMarkdown(markdown) {
         }
 
         flushList();
-        paragraph.push(line);
+        if (/^\s*(?:-{3,}|\*{3,})\s*$/.test(line)) {
+            flushParagraph();
+            continue;
+        }
+        const heading = line.match(/^#{1,6}\s+(.+?)\s*#*$/);
+        if (heading) {
+            flushParagraph();
+            blocks.push({type: 'paragraph', text: `**${heading[1].replace(/\*\*/g, '')}**`});
+            continue;
+        }
+        paragraph.push(line.replace(/^\s*>\s?/, ''));
     }
 
     if (code) {
@@ -147,36 +157,4 @@ export function isCommandLanguage(language) {
         'powershell',
         'ps1',
     ].includes(lang);
-}
-
-const COMMAND_PREFIXES = [
-    "sudo", "systemctl", "journalctl", "dmesg", "cat", "grep", "rg",
-    "find", "ls", "cd", "mkdir", "rm", "cp", "mv", "chmod", "chown",
-    "dnf", "apt", "flatpak", "gsettings", "gnome-extensions",
-    "glib-compile-schemas", "python", "python3", "pip", "uv", "cargo",
-    "git", "docker", "podman", "kubectl", "psql", "make", "npm", "pnpm",
-    "yarn", "curl", "wget", "tar", "gzip", "unzip", "ssh", "scp",
-    "rsync", "ping", "traceroute", "ip", "nmcli", "ps", "kill", "top",
-    "htop", "df", "du", "mount", "umount", "ln", "touch", "head", "tail",
-    "less", "sort", "uniq", "wc", "tr", "cut", "awk", "sed", "tee",
-    "env", "export", "source", "which", "whereis",
-];
-
-const SHELL_OPS = /[|&;><]/;
-
-export function looksLikeCommand(text) {
-    const clean = String(text || '').trim();
-    if (!clean || clean.includes('\n') || clean.length > 160)
-        return false;
-
-    if (SHELL_OPS.test(clean))
-        return true;
-
-    const lower = clean.toLowerCase();
-    for (const prefix of COMMAND_PREFIXES) {
-        if (lower.startsWith(prefix + ' ')) return true;
-        if (lower === prefix) return true;
-    }
-
-    return false;
 }

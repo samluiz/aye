@@ -9,9 +9,12 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import re
 import time
+from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 
+from vox2ai.accessibility import Accessibility, AccessibilityError
 from vox2ai.desktop_portal import PortalSession
 
 
@@ -46,10 +49,35 @@ _SENSITIVE = {
     "submits credentials, installs, or changes security or account settings. Say what it does "
     "in a few words, in the user's language. Omit it for ordinary steps.",
 }
-DESKTOP_TOOL_NAMES = frozenset({"screen", "mouse", "keyboard"})
+DESKTOP_TOOL_NAMES = frozenset({"screen", "mouse", "keyboard", "controls"})
+WAIT_TOOL = "wait_for_user"
 DESKTOP_TOOLS: list[dict[str, Any]] = [
     _schema(
-        "screen", "Capture the consent-selected monitor. Required before every input step.", {}
+        "controls",
+        "Read the active window as text, with a number for each control, and use controls by "
+        "number. Faster and more precise than screen and mouse, so try it first. read lists "
+        "them. press activates each id in ids, in order. type replaces the text of the field id, "
+        "and submit presses Enter after it.",
+        {
+            "action": {"type": "string", "enum": ["read", "press", "type"]},
+            "ids": {
+                "type": "array",
+                "items": {"type": "integer"},
+                "minItems": 1,
+                "maxItems": 20,
+                "description": "For press.",
+            },
+            "id": {"type": "integer", "description": "For type."},
+            "text": {"type": "string", "maxLength": 5000},
+            "submit": {"type": "boolean"},
+            "sensitive": _SENSITIVE,
+        },
+    ),
+    _schema(
+        "screen",
+        "Capture the consent-selected monitor, for anything controls does not show. Every mouse "
+        "step needs a newer image than the previous step. If a step already returned one, use it.",
+        {},
     ),
     _schema(
         "mouse",
@@ -66,7 +94,8 @@ DESKTOP_TOOLS: list[dict[str, Any]] = [
     ),
     _schema(
         "keyboard",
-        "Type text (max 500 characters) OR press keys (max 4). Targets current keyboard focus.",
+        "Type text (max 500 characters) OR press keys (max 4). Targets current keyboard focus. "
+        "A newline in text presses Enter.",
         {
             "text": {"type": "string", "minLength": 1, "maxLength": 500},
             "keys": {
@@ -80,8 +109,26 @@ DESKTOP_TOOLS: list[dict[str, Any]] = [
             "sensitive": _SENSITIVE,
         },
     ),
+    _schema(
+        WAIT_TOOL,
+        "Hand the computer to the user and wait until they finish. Required when a step needs "
+        "their password, a sign-in, a code, a captcha, a payment detail or a personal choice. "
+        "Bring the right page or window to the front first.",
+        {
+            "message": {
+                "type": "string",
+                "description": "One short sentence in the user's language saying what to do. "
+                "It is shown and read aloud with a Continue button, so do not repeat it in your "
+                "reply or say how to tell you.",
+            }
+        },
+    ),
 ]
 
+_BETWEEN_PRESSES = 0.05
+_COMMIT_SECONDS = 0.1
+_PASTE_SECONDS = 0.4
+_OPENING_SECONDS = 3.0  # An app that was just opened takes a while to show its window.
 _KEYS = {
     "Enter": 0xFF0D,
     "Tab": 0xFF09,
@@ -109,18 +156,29 @@ def _symbol(value: str) -> int:
     if value in _KEYS:
         return _KEYS[value]
     if len(value) != 1 or not value.isprintable() or 0xD800 <= ord(value) <= 0xDFFF:
-        raise ValueError("Unsupported key or non-printable text")
+        raise InvalidStepError("Unsupported key or non-printable text")
     return ord(value) if ord(value) <= 0xFF else 0x01000000 | ord(value)
 
 
 def _integer(value: Any, minimum: int, maximum: int) -> int:
     if type(value) is not int or not minimum <= value <= maximum:
-        raise ValueError(f"Expected integer between {minimum} and {maximum}")
+        raise InvalidStepError(f"Expected integer between {minimum} and {maximum}")
     return int(value)
 
 
+class InvalidStepError(ValueError):
+    """The arguments were rejected before any input was sent."""
+
+
 class DesktopControl:
-    def __init__(self, backend: DesktopBackend | None = None, *, remember: bool = False) -> None:
+    def __init__(
+        self,
+        backend: DesktopBackend | None = None,
+        *,
+        remember: bool = False,
+        ask_extension: Callable[..., Awaitable[str]] | None = None,
+    ) -> None:
+        self._ask_extension = ask_extension
         self._backend: DesktopBackend = (
             backend if backend is not None else PortalSession(remember=remember)
         )
@@ -129,6 +187,21 @@ class DesktopControl:
         self._closed = False
         self._frame: tuple[int, int, float] | None = None
         self._pixel_size: tuple[int, int] | None = None
+        self._read_at: float | None = None
+        self._accessibility = Accessibility()
+
+    async def labels(self, args: dict[str, Any]) -> list[str]:
+        """Return the names of the controls a step would use."""
+        numbers = args.get("ids") if args.get("action") == "press" else [args.get("id")]
+        names = []
+        for number in numbers if isinstance(numbers, list) else []:
+            try:
+                names.append(
+                    str((await self._accessibility.request("name", number=number))["name"])
+                )
+            except AccessibilityError:
+                names.append("")
+        return names
 
     async def execute(self, name: str, args: dict[str, Any]) -> str:
         async with self._lock:
@@ -136,11 +209,15 @@ class DesktopControl:
                 return "Desktop control is closed; explicitly enable a new session."
             self._active = asyncio.current_task()
             try:
-                async with asyncio.timeout(120 if name == "screen" else 30):
+                async with asyncio.timeout(120):
                     return await self._execute(name, args)
             except asyncio.CancelledError:
                 await asyncio.shield(self._shutdown())
                 raise
+            except AccessibilityError as exc:
+                return f"Error: {exc}"
+            except InvalidStepError as exc:
+                return f"Error: {exc}"  # Nothing was sent, so the session can go on.
             except Exception as exc:
                 await asyncio.shield(self._shutdown())
                 return f"Desktop control stopped: {exc}"
@@ -164,31 +241,73 @@ class DesktopControl:
             self._pixel_size = (width, height)
             self._frame = (width, height, time.monotonic())
             return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+        if name == "controls":
+            return await self._controls(args)
         if name not in {"mouse", "keyboard"}:
             raise ValueError("Unknown desktop tool")
         frame, self._frame = self._frame, None
-        if frame is None or time.monotonic() - frame[2] > 60:
-            raise ValueError("Capture a fresh screen before each input step")
-        if name == "mouse":
+        read_at, self._read_at = self._read_at, None
+        now = time.monotonic()
+        if frame is not None and now - frame[2] > 60:
+            frame = None
+        if frame is None and (name == "mouse" or read_at is None or now - read_at > 60):
+            return "Error: look at the current screen or controls before this step."
+        await self._backend.start()
+        if frame is not None and name == "mouse":
             await self._mouse(args, frame[0], frame[1])
         else:
             await self._keyboard(args)
-        return "Desktop step completed. Capture screen before the next input step."
+        return "Desktop step completed. Look at the result before the next step."
+
+    async def _controls(self, args: dict[str, Any]) -> str:
+        action = args.get("action")
+        if action == "read":
+            window = await self._read_window()
+            self._read_at = time.monotonic()
+            lines = "\n".join(window["lines"])
+            note = "\n(The list was cut. Use screen for the rest.)" if window["cut"] else ""
+            if window["controls"] < 3:
+                note += "\n(This window exposes few controls. Use screen and mouse instead.)"
+            return f"Window: {window['app']}: {window['title']}\n{lines}{note}"
+        self._frame = self._read_at = None  # What was seen before is now out of date.
+        if action == "press":
+            numbers = args.get("ids")
+            if not isinstance(numbers, list) or not 1 <= len(numbers) <= 20:
+                raise AccessibilityError("press needs ids, a list of 1 to 20 numbers.")
+            for number in numbers:
+                reply = await self._accessibility.request("press", number=number)
+                if not reply["pressed"]:
+                    await self._backend.start()
+                    await self._press_keys(["Enter"])
+                await asyncio.sleep(_BETWEEN_PRESSES)
+        elif action == "type" and isinstance(args.get("text"), str):
+            reply = await self._accessibility.request(
+                "fill", number=args.get("id"), text=args["text"]
+            )
+            await self._backend.start()
+            if not reply["filled"]:  # It has the focus now, so replace the text by typing.
+                await self._press_keys(["Ctrl", "a"])
+                await self._keyboard({"text": args["text"]})
+            if args.get("submit"):
+                await self._keyboard({"keys": ["Enter"]})
+        else:
+            raise AccessibilityError("Use read, press with ids, or type with id and text.")
+        return "Desktop step completed. Look at the result before the next step."
 
     async def _mouse(self, args: dict[str, Any], width: int, height: int) -> None:
         action = args.get("action")
         allowed = {"action", "x", "y"} | ({"button"} if action == "click" else {"axis", "steps"})
         if action not in {"click", "scroll"} or args.keys() - allowed:
-            raise ValueError("Invalid mouse action or arguments")
+            raise InvalidStepError("Invalid mouse action or arguments")
         x = _integer(args.get("x"), 0, width - 1)
         y = _integer(args.get("y"), 0, height - 1)
         button = args.get("button", "left")
         axis = args.get("axis", "vertical")
         if button not in {"left", "middle", "right"} or axis not in {"vertical", "horizontal"}:
-            raise ValueError("Invalid button or scroll axis")
+            raise InvalidStepError("Invalid button or scroll axis")
         steps = _integer(args.get("steps", 1), -10, 10)
         if steps == 0:
-            raise ValueError("Scroll steps must be nonzero")
+            raise InvalidStepError("Scroll steps must be nonzero")
         await self._backend.move(x / width, y / height)
         if action == "scroll":
             await self._backend.scroll(0 if axis == "vertical" else 1, steps)
@@ -201,14 +320,23 @@ class DesktopControl:
         if set(args) == {"text"}:
             value = args["text"]
             if not isinstance(value, str) or not 1 <= len(value) <= 500:
-                raise ValueError("Text must contain 1 to 500 characters")
+                raise InvalidStepError("Text must contain 1 to 500 characters")
             # Validate the complete step before sending any input. Newlines are explicit Enter.
-            symbols = [_symbol({"\n": "Enter", "\t": "Tab"}.get(c, c)) for c in value]
-            for symbol in symbols:
-                await self._backend.key(symbol, True)
-                await self._backend.key(symbol, False)
+            for character in value:
+                _symbol({"\n": "Enter", "\t": "Tab"}.get(character, character))
+            for part in re.split(r"([\n\t])", value):
+                if part in {"\n", "\t"}:
+                    await self._press_keys(["Enter" if part == "\n" else "Tab"])
+                elif part:
+                    await self._type(part)
         elif set(args) == {"keys"}:
             keys = args["keys"]
+            if (
+                isinstance(keys, list)
+                and len(keys) == 1
+                and re.fullmatch(r"\w+(\+\w+)+", str(keys[0]))
+            ):
+                keys = keys[0].split("+")  # Ctrl+w written as one key.
             if (
                 not isinstance(keys, list)
                 or not 1 <= len(keys) <= 4
@@ -217,18 +345,48 @@ class DesktopControl:
                 or any(k not in _MODIFIERS for k in keys[:-1])
                 or keys[-1] in _MODIFIERS
             ):
-                raise ValueError("Keys must be optional unique modifiers followed by one key")
-            symbols = [_symbol(k) for k in keys]
-            for symbol in symbols:
-                await self._backend.key(symbol, True)
-            for symbol in reversed(symbols):
-                await self._backend.key(symbol, False)
+                raise InvalidStepError("Keys must be optional unique modifiers followed by one key")
+            await self._press_keys(keys)
         else:
-            raise ValueError("Provide exactly one of text or keys")
+            raise InvalidStepError("Provide exactly one of text or keys")
+
+    async def _press_keys(self, keys: list[str]) -> None:
+        symbols = [_symbol(k) for k in keys]
+        for symbol in symbols:
+            await self._backend.key(symbol, True)
+        for symbol in reversed(symbols):
+            await self._backend.key(symbol, False)
+
+    async def _type(self, text: str) -> None:
+        """Insert text in the focused field. Key events alone lose accents on some layouts."""
+        if self._ask_extension is not None:
+            if await self._ask_extension("type_text", text=text) == "Typed":
+                await asyncio.sleep(_COMMIT_SECONDS)  # Keep the order with a following Enter.
+                return
+            if not text.isascii():
+                previous = await self._ask_extension("swap_clipboard", text=text)
+                if not previous.startswith("Error"):
+                    await self._press_keys(["Ctrl", "v"])
+                    await asyncio.sleep(_PASTE_SECONDS)
+                    await self._ask_extension("swap_clipboard", text=previous)
+                    return
+        for character in text:
+            await self._press_keys([character])
+
+    async def _read_window(self) -> dict[str, Any]:
+        deadline = time.monotonic() + _OPENING_SECONDS
+        while True:
+            try:
+                return await self._accessibility.request("read")
+            except AccessibilityError:
+                if time.monotonic() > deadline:
+                    raise
+            await asyncio.sleep(0.3)
 
     async def _shutdown(self) -> None:
         self._closed = True
-        self._frame = None
+        self._frame = self._read_at = None
+        await self._accessibility.close()
         await self._backend.close()
 
     async def close(self) -> None:
