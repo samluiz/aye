@@ -6,6 +6,8 @@ from pathlib import Path
 
 from platformdirs import user_config_dir
 
+from aye.i18n import T
+
 _MAX_NOTE, _MAX_TOTAL = 200, 4000
 
 
@@ -31,12 +33,14 @@ def _save(lines: list[str]) -> None:
 def add_preference(note: str) -> None:
     note = " ".join(note.split())
     if not note or len(note) > _MAX_NOTE:
-        raise ValueError(f"Write one note of up to {_MAX_NOTE} characters.")
+        raise ValueError(T("Write one note of up to {count} characters.", count=_MAX_NOTE))
     lines = load_preferences().splitlines()
     if f"- {note}" in lines:
         return
     if sum(map(len, lines)) + len(note) > _MAX_TOTAL - 200:
-        raise ValueError(f"The notes are full. Remove some from {preferences_path()} first.")
+        raise ValueError(
+            T("The notes are full. Remove some from {path} first.", path=preferences_path())
+        )
     _save([*lines, f"- {note}"])
 
 
@@ -44,7 +48,7 @@ def remove_preference(text: str) -> list[str]:
     """Remove the notes that contain *text* and return them."""
     wanted = " ".join(text.split()).casefold()
     if not wanted:
-        raise ValueError("Say which note to remove.")
+        raise ValueError(T("Say which note to remove."))
     lines = load_preferences().splitlines()
     removed = [line for line in lines if wanted in line.casefold()]
     if removed:

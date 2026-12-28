@@ -7,6 +7,7 @@ import subprocess
 from typing import Any
 
 from aye.agent.tools_base import RiskLevel, Tool, ToolResult
+from aye.i18n import T
 
 
 class ClipboardTool(Tool):
@@ -43,7 +44,7 @@ class ClipboardTool(Tool):
         }
 
     def summarize(self, args: dict[str, Any]) -> str:
-        return "Copy to clipboard" if args.get("action") == "write" else "Read clipboard"
+        return T("Copy to clipboard") if args.get("action") == "write" else T("Read clipboard")
 
     def execute(self, action: str = "read", content: str = "", **_kwargs: Any) -> ToolResult:
         try:
@@ -62,8 +63,10 @@ class ClipboardTool(Tool):
                     timeout=5,
                 )
                 if proc.returncode != 0:
-                    return ToolResult(success=False, output="", error="Could not copy the text.")
-                return ToolResult(success=True, output=f"Copied {len(content)} chars to clipboard.")
+                    return ToolResult(success=False, output="", error=T("Could not copy the text."))
+                return ToolResult(
+                    success=True, output=T("Copied {count} chars to clipboard.", count=len(content))
+                )
 
             cmd = (
                 ["wl-paste", "--no-newline"]
@@ -75,17 +78,17 @@ class ClipboardTool(Tool):
                 return ToolResult(
                     success=False,
                     output="",
-                    error=proc.stderr.strip() or "Clipboard is empty or unavailable.",
+                    error=proc.stderr.strip() or T("Clipboard is empty or unavailable."),
                 )
             text = proc.stdout.strip()
             if len(text) > 8000:
                 text = text[:8000] + "\n... (truncated)"
-            return ToolResult(success=True, output=text or "(clipboard is empty)")
+            return ToolResult(success=True, output=text or T("(clipboard is empty)"))
         except FileNotFoundError:
             return ToolResult(
                 success=False,
                 output="",
-                error="Install wl-clipboard (or xclip) to access the clipboard.",
+                error=T("Install wl-clipboard (or xclip) to access the clipboard."),
             )
         except Exception as exc:
             return ToolResult(success=False, output="", error=str(exc))

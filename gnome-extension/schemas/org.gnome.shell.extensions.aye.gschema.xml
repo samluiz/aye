@@ -28,6 +28,17 @@
       <range min="1024" max="65535"/>
     </key>
 
+    <key name="interface-language" type="s">
+      <choices>
+        <choice value="auto"/>
+        <choice value="pt"/>
+        <choice value="en"/>
+      </choices>
+      <default>"auto"</default>
+      <summary>Interface language</summary>
+      <description>Language of the menus and messages. auto follows the system. Speech has its own setting.</description>
+    </key>
+
     <key name="sound-feedback" type="b">
       <default>true</default>
       <summary>Sound feedback</summary>

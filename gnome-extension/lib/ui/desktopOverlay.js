@@ -5,6 +5,8 @@ import Pango from 'gi://Pango';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {_} from '../i18n.js';
+
 const CARD_WIDTH = 440;
 const CARD_MARGIN = 48;
 
@@ -22,7 +24,7 @@ export const DesktopOverlay = class DesktopOverlay {
     }
 
     _sync(state) {
-        const waiting = state.paused ? 'Paused because you moved the mouse' : state.waitingFor;
+        const waiting = state.paused ? _('Paused because you moved the mouse') : state.waitingFor;
         const key = waiting ? `waiting:${waiting}` : state.controlling ? 'controlling' : '';
         if (key === this._key)
             return;
@@ -60,7 +62,7 @@ export const DesktopOverlay = class DesktopOverlay {
         });
         for (const [text, style] of [
             [message, 'aye-wait-text'],
-            ['Aye is not looking at the screen. Press Ctrl+Space when you are done.', 'aye-hint'],
+            [_('Aye is not looking at the screen. Press Ctrl+Space when you are done.'), 'aye-hint'],
         ]) {
             const label = new St.Label({text, style_class: style});
             label.clutter_text.set_line_wrap(true);
@@ -70,13 +72,13 @@ export const DesktopOverlay = class DesktopOverlay {
         }
         const row = new St.BoxLayout({style_class: 'aye-wait-buttons'});
         for (const [label, style, action] of [
-            ['Continue', 'aye-primary-button', () => {
+            [_('Continue'), 'aye-primary-button', () => {
                 if (this._controller.state.paused)
                     this._controller.resume();
                 else
                     this._controller.approveTool();
             }],
-            ['Stop', 'aye-secondary-button', () => this._controller.cancel()],
+            [_('Stop'), 'aye-secondary-button', () => this._controller.cancel()],
         ]) {
             const button = new St.Button({
                 label,

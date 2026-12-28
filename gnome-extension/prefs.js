@@ -3,40 +3,42 @@
 
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 import {Connection} from './lib/connection.js';
-import {ExtensionPreferences, gettext as _} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
+import {INTERFACE_LANGUAGES, _, N_, fill, loadLanguage} from './lib/i18n.js';
+import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
 const VOICE_MODES = ['local', 'gemini_live', 'openai_realtime'];
 const PROVIDERS = [
-    {id: 'gemini', label: 'Gemini (Antigravity)', hint: 'Text chat only. Sign in from a terminal with “agy login”.'},
-    {id: 'claude', label: 'Claude Code', hint: 'Sign in from a terminal with “claude auth login”.'},
-    {id: 'opencode', label: 'OpenCode Go', hint: 'Text chat only. Connect it in OpenCode with “/connect”.'},
-    {id: 'codex', label: 'ChatGPT (Codex)', hint: 'Sign in from a terminal with “codex login”.'},
+    {id: 'gemini', label: 'Gemini (Antigravity)', hint: N_('Text chat only. Sign in from a terminal with “agy login”.')},
+    {id: 'claude', label: 'Claude Code', hint: N_('Sign in from a terminal with “claude auth login”.')},
+    {id: 'opencode', label: 'OpenCode Go', hint: N_('Text chat only. Connect it in OpenCode with “/connect”.')},
+    {id: 'codex', label: 'ChatGPT (Codex)', hint: N_('Sign in from a terminal with “codex login”.')},
     {id: 'openai', label: 'OpenAI', needsKey: true},
-    {id: 'google', label: 'Gemini API', needsKey: true, hint: 'Uses a Google AI Studio API key.'},
+    {id: 'google', label: 'Gemini API', needsKey: true, hint: N_('Uses a Google AI Studio API key.')},
     {id: 'openrouter', label: 'OpenRouter', needsKey: true},
-    {id: 'ollama', label: 'Ollama (Local)', hint: 'Runs on this computer.'},
-    {id: 'lmstudio', label: 'LM Studio (Local)', hint: 'Runs on this computer.'},
-    {id: 'custom', label: 'Custom OpenAI-Compatible', needsKey: true},
+    {id: 'ollama', label: N_('Ollama (Local)'), hint: N_('Runs on this computer.')},
+    {id: 'lmstudio', label: N_('LM Studio (Local)'), hint: N_('Runs on this computer.')},
+    {id: 'custom', label: N_('Custom OpenAI-Compatible'), needsKey: true},
 ];
-const AUTOMATIC = {id: '', label: 'Automatic'};
-const OTHER = {id: null, label: 'Other…'};
+const AUTOMATIC = {id: '', label: N_('Automatic')};
+const OTHER = {id: null, label: N_('Other…')};
 
 const WHISPER_MODELS = ['parakeet', 'tiny', 'base', 'small', 'medium'];
-const WHISPER_LABELS = ['Fast (recommended)', 'Whisper tiny', 'Whisper base', 'Whisper small', 'Whisper medium'];
+const WHISPER_LABELS = [N_('Fast (recommended)'), 'Whisper tiny', 'Whisper base', 'Whisper small', 'Whisper medium'];
 const LANGUAGES = [
-    {id: 'auto', label: 'Auto-detect'},
-    {id: 'en', label: 'English'},
-    {id: 'pt', label: 'Portuguese'},
-    {id: 'es', label: 'Spanish'},
-    {id: 'fr', label: 'French'},
-    {id: 'de', label: 'German'},
+    {id: 'auto', label: N_('Auto-detect')},
+    {id: 'en', label: N_('English')},
+    {id: 'pt', label: N_('Portuguese')},
+    {id: 'es', label: N_('Spanish')},
+    {id: 'fr', label: N_('French')},
+    {id: 'de', label: N_('German')},
 ];
 const APPROVAL_MODES = [
-    {id: 'ask', label: 'Always ask before running'},
-    {id: 'safe_only', label: 'Auto-run read-only commands'},
-    {id: 'auto', label: 'Automatic, confirm risky actions'},
+    {id: 'ask', label: N_('Always ask before running')},
+    {id: 'safe_only', label: N_('Auto-run read-only commands')},
+    {id: 'auto', label: N_('Automatic, confirm risky actions')},
 ];
 
 function runSystemctl(args) {
@@ -66,12 +68,37 @@ export default class AyePreferences extends ExtensionPreferences {
         const settings = this.getSettings();
         window.set_default_size(600, 660);
 
-        const page = new Adw.PreferencesPage({title: _('Aye'), icon_name: 'preferences-system-symbolic'});
+        // The page is built again when the language changes. Unsaved provider edits move along.
+        let open = this._buildPage(window, settings);
+        const languageId = settings.connect('changed::interface-language', () => {
+            // Not during the signal of a row that is about to be removed.
+            GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                if (open) {
+                    const draft = open.draft();
+                    open.close();
+                    window.remove(open.page);
+                    open = this._buildPage(window, settings, draft);
+                }
+                return GLib.SOURCE_REMOVE;
+            });
+        });
+        window.connect('close-request', () => {
+            settings.disconnect(languageId);
+            open?.close();
+            open = null;
+            return false;
+        });
+    }
+
+    _buildPage(window, settings, draft = null) {
+        const language = loadLanguage(settings, this.path);
+        const page = new Adw.PreferencesPage({title: 'Aye', icon_name: 'preferences-system-symbolic'});
         window.add(page);
 
+        let closed = false;
         let connection = null;
         let voices = [];
-        let devices = [{id: '', label: 'Automatic (Default)'}];
+        let devices = [{id: '', label: _('Automatic (Default)')}];
         let micTesting = false;
         let syncing = false;
 
@@ -79,13 +106,28 @@ export default class AyePreferences extends ExtensionPreferences {
             return connection?.send(payload) ?? false;
         };
 
+        // ── Interface language ────────────────────────────────
+        const languageGroup = new Adw.PreferencesGroup();
+        page.add(languageGroup);
+        const languageRow = new Adw.ComboRow({
+            title: _('Interface language'),
+            subtitle: _('Speech and replies have their own language.'),
+            // Each language is written in itself, so it can be found from any other one.
+            model: Gtk.StringList.new([_('Automatic'), 'Português', 'English']),
+            selected: Math.max(0, INTERFACE_LANGUAGES.indexOf(settings.get_string('interface-language'))),
+        });
+        languageRow.connect('notify::selected', () => {
+            settings.set_string('interface-language', INTERFACE_LANGUAGES[languageRow.selected]);
+        });
+        languageGroup.add(languageRow);
+
         // ── 1. AI Provider ────────────────────────────────────
         const aiGroup = new Adw.PreferencesGroup({title: _('AI Provider')});
         page.add(aiGroup);
 
         const providerRow = new Adw.ComboRow({
             title: _('Provider'),
-            model: Gtk.StringList.new(PROVIDERS.map(p => p.label)),
+            model: Gtk.StringList.new(PROVIDERS.map(p => _(p.label))),
         });
         aiGroup.add(providerRow);
 
@@ -135,6 +177,9 @@ export default class AyePreferences extends ExtensionPreferences {
                 aiStatusRow.set_subtitle(_('Not saved yet'));
         };
 
+        const modelNames = () => Gtk.StringList.new(
+            models.map(m => m === AUTOMATIC || m === OTHER ? _(m.label) : m.label));
+
         const showModels = (available, current) => {
             const known = !current || available.some(m => m.id === current);
             models = [
@@ -145,7 +190,7 @@ export default class AyePreferences extends ExtensionPreferences {
             ];
             const wasSyncing = syncing;
             syncing = true;
-            modelRow.set_model(Gtk.StringList.new(models.map(m => m.label)));
+            modelRow.set_model(modelNames());
             modelRow.set_selected(Math.max(0, models.findIndex(m => m.id === current)));
             otherModelRow.visible = false;
             syncing = wasSyncing;
@@ -153,7 +198,7 @@ export default class AyePreferences extends ExtensionPreferences {
 
         const syncProviderRows = () => {
             const p = selectedProvider();
-            providerRow.set_subtitle(p.hint || '');
+            providerRow.set_subtitle(p.hint ? _(p.hint) : '');
             baseUrlRow.visible = p.id === 'custom';
             apiKeyRow.visible = !!p.needsKey;
         };
@@ -218,8 +263,21 @@ export default class AyePreferences extends ExtensionPreferences {
                 aiStatusRow.set_subtitle(_('Saving…'));
             }
         });
-        syncProviderRows();
         showModels([], '');
+        if (draft) {
+            syncing = true;
+            ({savedLlm, models} = draft);
+            providerRow.set_selected(draft.provider);
+            baseUrlRow.set_text(draft.baseUrl);
+            apiKeyRow.set_text(draft.apiKey);
+            otherModelRow.set_text(draft.otherModel);
+            modelRow.set_model(modelNames());
+            modelRow.set_selected(draft.model);
+            otherModelRow.visible = models[draft.model] === OTHER;
+            syncing = false;
+            setDirty(true);
+        }
+        syncProviderRows();
 
         // ── 2. Voice & Microphone ─────────────────────────────
         const voiceGroup = new Adw.PreferencesGroup({title: _('Voice')});
@@ -227,7 +285,7 @@ export default class AyePreferences extends ExtensionPreferences {
         const modeRow = new Adw.ComboRow({
             title: _('Handsfree voice'),
             subtitle: _('Live modes send microphone audio to the selected provider and require API access.'),
-            model: Gtk.StringList.new(['Local speech', 'Gemini Live', 'OpenAI Realtime']),
+            model: Gtk.StringList.new([_('Local speech'), 'Gemini Live', 'OpenAI Realtime']),
         });
         voiceGroup.add(modeRow);
 
@@ -240,13 +298,13 @@ export default class AyePreferences extends ExtensionPreferences {
         const whisperRow = new Adw.ComboRow({
             title: _('Speech Recognition'),
             subtitle: _('Fast covers 25 European languages. Others use Whisper small.'),
-            model: Gtk.StringList.new(WHISPER_LABELS),
+            model: Gtk.StringList.new(WHISPER_LABELS.map(_)),
         });
         voiceGroup.add(whisperRow);
 
         const langRow = new Adw.ComboRow({
-            title: _('Language'),
-            model: Gtk.StringList.new(LANGUAGES.map(l => l.label)),
+            title: _('Speech language'),
+            model: Gtk.StringList.new(LANGUAGES.map(l => _(l.label))),
         });
         voiceGroup.add(langRow);
 
@@ -327,7 +385,7 @@ export default class AyePreferences extends ExtensionPreferences {
         const approvalRow = new Adw.ComboRow({
             title: _('Command Approval'),
             subtitle: _('Blocked commands never run. Requests made by voice are confirmed by voice.'),
-            model: Gtk.StringList.new(APPROVAL_MODES.map(m => m.label)),
+            model: Gtk.StringList.new(APPROVAL_MODES.map(m => _(m.label))),
         });
         safetyGroup.add(approvalRow);
 
@@ -391,15 +449,16 @@ export default class AyePreferences extends ExtensionPreferences {
                         showModels([], savedLlm.model || '');
                         loadModels();
                     }
-                    const label = selectedProvider().label;
+                    const label = _(selectedProvider().label);
                     aiStatusRow.set_subtitle(
                         cfg.needs_setup
                             ? _('Setup not finished')
-                            : savedLlm.api_key_configured ? `Using ${label} · API key saved` : `Using ${label}`,
+                            : fill(savedLlm.api_key_configured
+                                ? _('Using {provider} · API key saved') : _('Using {provider}'), {provider: label}),
                     );
                 }
 
-                devices = [{id: '', label: 'Automatic (Default)'}];
+                devices = [{id: '', label: _('Automatic (Default)')}];
                 for (const d of event.audio_devices || [])
                     devices.push({id: d.id, label: d.label});
                 micRow.set_model(Gtk.StringList.new(devices.map(d => d.label)));
@@ -427,6 +486,8 @@ export default class AyePreferences extends ExtensionPreferences {
         };
 
         const connectWs = () => {
+            if (closed)
+                return;
             connection?.disconnect();
             connection = new Connection("127.0.0.1", settings.get_int("backend-port") || 8765);
             connection.onEvent((type, event) => {
@@ -437,9 +498,10 @@ export default class AyePreferences extends ExtensionPreferences {
                     micTestBtn.sensitive = connected;
                     listenBtn.sensitive = connected;
                     serviceRow.set_subtitle(connected ? _("Running") : _("Connecting to backend…"));
-                    if (connected)
+                    if (connected) {
+                        send({type: 'set_interface_language', language});
                         send({type: "get_settings"});
-                    else {
+                    } else {
                         micTesting = false;
                         micTestBtn.set_label(_("Test Mic"));
                         levelBar.set_value(0);
@@ -469,12 +531,24 @@ export default class AyePreferences extends ExtensionPreferences {
 
         connectWs();
 
-        window.connect('close-request', () => {
-            if (micTesting)
-                send({type: 'stop_audio_test'});
-            connection?.disconnect();
-            connection = null;
-            return false;
-        });
+        return {
+            page,
+            draft: () => aiDirty ? {
+                savedLlm,
+                models,
+                provider: providerRow.selected,
+                model: modelRow.selected,
+                otherModel: otherModelRow.get_text(),
+                baseUrl: baseUrlRow.get_text(),
+                apiKey: apiKeyRow.get_text(),
+            } : null,
+            close: () => {
+                closed = true;
+                if (micTesting)
+                    send({type: 'stop_audio_test'});
+                connection?.disconnect();
+                connection = null;
+            },
+        };
     }
 }

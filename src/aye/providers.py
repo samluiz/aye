@@ -8,6 +8,7 @@ from dataclasses import dataclass
 import httpx
 
 from aye.config import LLMConfig, ProviderId
+from aye.i18n import T
 from aye.secrets import get_secret_store
 
 
@@ -176,12 +177,15 @@ def test_provider_connection(config: LLMConfig) -> tuple[bool, str]:
         return test_account_connection()
     base_url = resolve_base_url(config)
     if not base_url:
-        return False, "Base URL is required for custom providers."
+        return False, T("Base URL is required for custom providers.")
 
     template = get_template(config.provider)
     api_key = resolve_api_key(config)
     if template.requires_api_key and not api_key:
-        return False, f"No API key configured (set {template.env_var} or paste one in Settings)."
+        return False, T(
+            "No API key configured (set {variable} or paste one in Settings).",
+            variable=template.env_var,
+        )
 
     headers: dict[str, str] = {"Content-Type": "application/json"}
     if api_key:
@@ -195,16 +199,20 @@ def test_provider_connection(config: LLMConfig) -> tuple[bool, str]:
     try:
         resp = httpx.get(probe_url, headers=headers, timeout=8.0)
         if resp.status_code == 200:
-            return True, f"Connected to {template.display_name} ({resolve_model(config)})."
+            return True, T(
+                "Connected to {provider} ({model}).",
+                provider=template.display_name,
+                model=resolve_model(config),
+            )
         if resp.status_code in (401, 403):
-            return False, "Authentication failed — check your API key."
-        return False, f"Provider returned HTTP {resp.status_code}."
+            return False, T("Authentication failed — check your API key.")
+        return False, T("Provider returned HTTP {code}.", code=resp.status_code)
     except httpx.ConnectError:
-        return False, f"Could not reach {base_url}."
+        return False, T("Could not reach {url}.", url=base_url)
     except httpx.TimeoutException:
-        return False, f"Timed out connecting to {base_url}."
+        return False, T("Timed out connecting to {url}.", url=base_url)
     except Exception as exc:
-        return False, f"Connection error: {exc}"
+        return False, T("Connection error: {error}", error=exc)
 
 
 def live_key(mode: str, config: LLMConfig) -> str:

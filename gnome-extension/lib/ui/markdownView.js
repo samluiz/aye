@@ -3,6 +3,7 @@ import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
 
+import {_} from '../i18n.js';
 import {
     escapeMarkup,
     inlineToMarkup,
@@ -49,7 +50,7 @@ function plainLabel(text, styleClass, wrapMode = Pango.WrapMode.WORD_CHAR) {
     return label;
 }
 
-function button(label, cb, flashLabel = 'Copied') {
+function button(label, cb, flashLabel = _('Copied')) {
     const actor = new St.Button({
         label,
         style_class: 'aye-code-copy-button',
@@ -126,26 +127,26 @@ export function renderCodeBlock(
     const card = vbox(6, 'aye-code-block');
     const header = hbox(8, 'aye-code-header');
     const lang = String(language || '').trim();
-    const copyLabel = isCommandLanguage(lang) ? 'Copy command' : 'Copy code';
+    const isCommand = isCommandLanguage(lang);
 
     header.add_child(new St.Label({
-        text: lang || (copyLabel === 'Copy command' ? 'command' : 'code'),
+        text: lang || (isCommand ? _('command') : _('code')),
         style_class: 'aye-code-language',
         y_align: Clutter.ActorAlign.CENTER,
     }));
     header.add_child(new St.Widget({x_expand: true}));
     header.add_child(button(
-        copyLabel,
-        () => onCopy(String(code || ''), `${copyLabel.replace('Copy ', '')} copied`)
+        isCommand ? _('Copy command') : _('Copy code'),
+        () => onCopy(String(code || ''), isCommand ? _('Command copied') : _('Code copied'))
     ));
     card.add_child(header);
 
     const label = plainLabel(String(code || ''), 'aye-code-text', Pango.WrapMode.CHAR);
     card.add_child(label);
-    if (copyLabel === 'Copy command') {
+    if (isCommand) {
         const actions = hbox(6, 'aye-command-card-actions');
-        actions.add_child(button('Explain', () => onExplainCommand(String(code || '')), 'Explaining'));
-        actions.add_child(button('Run', () => onRunCommand(String(code || '')), 'Approval'));
+        actions.add_child(button(_('Explain'), () => onExplainCommand(String(code || '')), _('Explaining')));
+        actions.add_child(button(_('Run'), () => onRunCommand(String(code || '')), _('Approval')));
         card.add_child(actions);
     }
     return card;

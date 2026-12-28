@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from aye.agent.tools_base import RiskLevel, Tool, ToolResult
+from aye.i18n import T
 
 _MAX_READ_CHARS = 32000
 
@@ -39,21 +40,21 @@ class ReadFileTool(Tool):
         }
 
     def summarize(self, args: dict[str, Any]) -> str:
-        return f"Read {args.get('path', '')}"
+        return T("Read {path}", path=args.get("path", ""))
 
     def execute(self, path: str = "", **_kwargs: Any) -> ToolResult:
         if not path.strip():
-            return ToolResult(success=False, output="", error="No path provided.")
+            return ToolResult(success=False, output="", error=T("No path provided."))
         try:
             target = Path(path).expanduser().resolve()
             if not target.exists():
-                return ToolResult(success=False, output="", error=f"Not found: {path}")
+                return ToolResult(success=False, output="", error=T("Not found: {path}", path=path))
             if target.is_dir():
                 entries = [
                     f"{'[dir] ' if item.is_dir() else ''}{item.name}"
                     for item in sorted(target.iterdir())[:200]
                 ]
-                return ToolResult(success=True, output="\n".join(entries) or "(empty directory)")
+                return ToolResult(success=True, output="\n".join(entries) or T("(empty directory)"))
             content = target.read_text(errors="replace")
             if len(content) > _MAX_READ_CHARS:
                 content = content[:_MAX_READ_CHARS] + "\n... (truncated)"
@@ -99,13 +100,14 @@ class WriteFileTool(Tool):
         }
 
     def summarize(self, args: dict[str, Any]) -> str:
-        return f"{'Add to' if args.get('append') else 'Write'} {args.get('path', '')}"
+        path = args.get("path", "")
+        return T("Add to {path}", path=path) if args.get("append") else T("Write {path}", path=path)
 
     def execute(
         self, path: str = "", content: str = "", append: bool = False, **_kwargs: Any
     ) -> ToolResult:
         if not path.strip():
-            return ToolResult(success=False, output="", error="No path provided.")
+            return ToolResult(success=False, output="", error=T("No path provided."))
         try:
             target = Path(path).expanduser().resolve()
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -116,8 +118,11 @@ class WriteFileTool(Tool):
                         if file.read(1) != b"\n":
                             file.write(b"\n")
                     file.write(content.removesuffix("\n").encode() + b"\n")
-                return ToolResult(success=True, output=f"Added to {target}")
+                return ToolResult(success=True, output=T("Added to {path}", path=target))
             target.write_text(content)
-            return ToolResult(success=True, output=f"Wrote {len(content)} characters to {target}")
+            return ToolResult(
+                success=True,
+                output=T("Wrote {count} characters to {path}", count=len(content), path=target),
+            )
         except Exception as exc:
             return ToolResult(success=False, output="", error=str(exc))

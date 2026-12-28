@@ -90,6 +90,12 @@ others, Aye uses Whisper `small`. Your selected AI provider receives the
 transcript. The reply is spoken sentence by sentence, while it is written.
 No separate cloud speech account is required.
 
+### Language
+
+The menus and messages are in English and Brazilian Portuguese. **Interface language**
+in Preferences follows the system by default, and a change applies right away, without
+logging out. It does not touch **Speech language** or the language of the replies.
+
 ## Work with your desktop
 
 Attach one screenshot with the camera button to ask about it. A vision model
@@ -130,14 +136,15 @@ Already executed actions and launched commands may continue.
 ### Automatic mode
 
 Set **Command Approval** to **Automatic, confirm risky actions** to stop approving
-ordinary steps. Aye still asks before overwriting or deleting, using `sudo`,
-installing, pushing, running opaque scripts, sending data, or reading credentials.
+ordinary steps. Aye still asks before overwriting or deleting, installing, pushing, running opaque scripts, sending data, or reading credentials.
 For clicks and typing it relies on the model to flag sending, buying, deleting and
-similar steps, which can fail. Commands in `blocked_patterns` never run.
+similar steps, which can fail. Commands in `blocked_patterns` never run. By default
+they include every `sudo` and `rm`.
 
 If you asked by voice, it asks by voice: say **“yes”** or **“no”** (**“sim”**, **“pode”** or **“não”**).
 Press **Ctrl+Space** to skip the question and answer right away.
-The buttons work too. GNOME asks for the monitor once and remembers it.
+The buttons work too, and so does typing the answer. Anything unclear leaves the question open.
+GNOME asks for the monitor once and remembers it.
 
 The assistant can also inspect files, write files, use the clipboard, open
 apps, pages, files and settings, arrange windows, change the screen brightness, take

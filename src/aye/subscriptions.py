@@ -21,15 +21,16 @@ from typing import Any
 
 from aye.config import LLMConfig
 from aye.errors import LLMError
+from aye.i18n import T
 from aye.llm import HARD_TOOL_LIMIT, TOOL_LIMIT_MESSAGE, ToolCall
 
 _CLI = {"gemini": "agy", "claude": "claude", "opencode": "opencode"}
 _GO_PREFIX = "opencode-go/"
 _DEFAULT_GO_MODEL = "kimi-k3"
 _LOGIN_HINT = {
-    "gemini": "Sign in with `agy login`.",
-    "claude": "Sign in to a Claude subscription with `claude auth login`.",
-    "opencode": "Connect your OpenCode Go subscription in OpenCode with `/connect`.",
+    "gemini": T("Sign in with `agy login`."),
+    "claude": T("Sign in to a Claude subscription with `claude auth login`."),
+    "opencode": T("Connect your OpenCode Go subscription in OpenCode with `/connect`."),
 }
 
 
@@ -160,7 +161,7 @@ def _probe(provider: str, executable: str, cwd: str, env: dict[str, str]) -> tup
         )
         ready = result.returncode == 0
         if provider == "gemini" and not ready and result.stderr.startswith(b"bwrap:"):
-            return False, "Bubblewrap could not isolate the Antigravity CLI."
+            return False, T("Bubblewrap could not isolate the Antigravity CLI.")
         if ready and provider == "claude":
             ready = _object(json.loads(result.stdout)).get("authMethod") == "claude.ai"
         elif ready and provider == "opencode":
@@ -168,12 +169,19 @@ def _probe(provider: str, executable: str, cwd: str, env: dict[str, str]) -> tup
     except LLMError as exc:
         return False, str(exc)
     except (OSError, ValueError, subprocess.TimeoutExpired):
-        return False, f"Could not check {provider} through its CLI. {_LOGIN_HINT[provider]}"
+        return False, T(
+            "Could not check {provider} through its CLI. {hint}",
+            provider=provider,
+            hint=_LOGIN_HINT[provider],
+        )
     if not ready:
         return False, _LOGIN_HINT[provider]
     if provider == "opencode":
-        return True, "OpenCode Go models are visible. Cloud access and billing were not checked."
-    return True, f"{provider} CLI sign-in detected. Cloud access and billing were not checked."
+        return True, T("OpenCode Go models are visible. Cloud access and billing were not checked.")
+    return True, T(
+        "{provider} CLI sign-in detected. Cloud access and billing were not checked.",
+        provider=provider,
+    )
 
 
 def _check_opencode(executable: str, cwd: str, env: dict[str, str]) -> None:
@@ -199,10 +207,12 @@ def _check_opencode(executable: str, cwd: str, env: dict[str, str]) -> None:
 def check_subscription(provider: str) -> tuple[bool, str]:
     """Check CLI readiness without sending a chat prompt or exposing diagnostics."""
     if provider not in _CLI:
-        return False, "Unsupported subscription provider."
+        return False, T("Unsupported subscription provider.")
     executable = shutil.which(_CLI[provider])
     if not executable:
-        return False, f"Install the `{_CLI[provider]}` CLI. {_LOGIN_HINT[provider]}"
+        return False, T(
+            "Install the `{cli}` CLI. {hint}", cli=_CLI[provider], hint=_LOGIN_HINT[provider]
+        )
     with tempfile.TemporaryDirectory(prefix="aye-subscription-") as cwd:
         return _probe(provider, executable, cwd, _environment(provider, cwd))
 
@@ -217,8 +227,10 @@ def list_subscription_models(provider: str) -> list[dict[str, str]]:
         ]
     executable = shutil.which(_CLI[provider])
     if not executable:
-        raise LLMError(f"Install the `{_CLI[provider]}` CLI. {_LOGIN_HINT[provider]}")
-    failure = f"Could not load models. {_LOGIN_HINT[provider]}"
+        raise LLMError(
+            "Install the `{cli}` CLI. {hint}", cli=_CLI[provider], hint=_LOGIN_HINT[provider]
+        )
+    failure = T("Could not load models. {hint}", hint=_LOGIN_HINT[provider])
     with tempfile.TemporaryDirectory(prefix="aye-subscription-") as cwd:
         command = (
             [*_gemini_command(executable, cwd), "models"]
@@ -381,7 +393,7 @@ async def _read_turn(
             chunks.append(delta)
             on_delta(delta)
     if not completed or not "".join(chunks).strip():
-        raise LLMError(f"{provider} CLI returned no complete text reply.")
+        raise LLMError("{provider} CLI returned no complete text reply.", provider=provider)
     return "".join(chunks)
 
 
@@ -404,7 +416,9 @@ async def run_subscription(
         raise LLMError("Unsupported subscription provider.")
     executable = shutil.which(_CLI[provider])
     if not executable:
-        raise LLMError(f"Install the `{_CLI[provider]}` CLI. {_LOGIN_HINT[provider]}")
+        raise LLMError(
+            "Install the `{cli}` CLI. {hint}", cli=_CLI[provider], hint=_LOGIN_HINT[provider]
+        )
     args, data = _request(provider, config.model, _prompt(messages))
     process = None
     with tempfile.TemporaryDirectory(prefix="aye-subscription-") as cwd:
@@ -436,16 +450,22 @@ async def run_subscription(
                     await writer
                     if await process.wait():
                         raise LLMError(
-                            f"{provider} CLI exited unsuccessfully. {_LOGIN_HINT[provider]}"
+                            "{provider} CLI exited unsuccessfully. {hint}",
+                            provider=provider,
+                            hint=_LOGIN_HINT[provider],
                         )
                     return reply
                 finally:
                     writer.cancel()
                     await asyncio.gather(writer, return_exceptions=True)
         except TimeoutError:
-            raise LLMError(f"{provider} subscription request timed out.") from None
+            raise LLMError(
+                "{provider} subscription request timed out.", provider=provider
+            ) from None
         except (OSError, ValueError, subprocess.TimeoutExpired):
-            raise LLMError(f"{provider} CLI failed to exchange chat messages.") from None
+            raise LLMError(
+                "{provider} CLI failed to exchange chat messages.", provider=provider
+            ) from None
         finally:
             if process is not None and process.returncode is None:
                 with suppress(ProcessLookupError):
@@ -618,7 +638,7 @@ _standby: _ClaudeProcess | None = None
 def _claude_args(config: LLMConfig, system: str, tools: list[dict[str, Any]]) -> list[str]:
     executable = shutil.which("claude")
     if not executable:
-        raise LLMError(f"Install the `claude` CLI. {_LOGIN_HINT['claude']}")
+        raise LLMError("Install the `claude` CLI. {hint}", hint=_LOGIN_HINT["claude"])
     if config.model and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:\[\]-]*", config.model):
         raise LLMError("Invalid Claude model ID.")
     names = [_MCP_PREFIX + tool["function"]["name"] for tool in tools]

@@ -19,6 +19,7 @@ from openai import (
 
 from aye.config import LLMConfig
 from aye.errors import LLMError
+from aye.i18n import T
 from aye.providers import (
     get_template,
     resolve_api_key,
@@ -29,7 +30,7 @@ from aye.providers import (
 # Past this, the agent is told to stop and report. Providers stop the turn a little later.
 MAX_TOOL_STEPS = 60
 HARD_TOOL_LIMIT = MAX_TOOL_STEPS + 5
-TOOL_LIMIT_MESSAGE = "This took too many steps, so Aye stopped. Ask it to continue."
+TOOL_LIMIT_MESSAGE = T("This took too many steps, so Aye stopped. Ask it to continue.")
 
 
 @dataclass(frozen=True)
@@ -77,8 +78,10 @@ class LLMClient:
         api_key = resolve_api_key(self._config)
         if template.requires_api_key and not api_key:
             raise LLMError(
-                f"No API key configured for {template.display_name}. "
-                f"Set {template.env_var} or paste your key in Settings."
+                "No API key configured for {provider}. "
+                "Set {variable} or paste your key in Settings.",
+                provider=template.display_name,
+                variable=template.env_var,
             )
 
         return {
@@ -149,9 +152,11 @@ class LLMClient:
         except RateLimitError as exc:
             raise LLMError("Rate limited by provider — try again shortly.") from exc
         except APIConnectionError as exc:
-            raise LLMError(f"Could not connect to {resolve_base_url(self._config)}: {exc}") from exc
+            raise LLMError(
+                "Could not connect to {url}: {error}", url=resolve_base_url(self._config), error=exc
+            ) from exc
         except APIError as exc:
-            raise LLMError(f"API error: {exc}") from exc
+            raise LLMError("API error: {error}", error=exc) from exc
 
         if not saw_choice:
             raise LLMError("LLM returned no choices.")
@@ -196,17 +201,19 @@ class LLMClient:
                 try:
                     response = client.chat.completions.create(**kwargs)
                 except APIError as retry_exc:
-                    raise LLMError(f"API error: {retry_exc}") from retry_exc
+                    raise LLMError("API error: {error}", error=retry_exc) from retry_exc
             else:
-                raise LLMError(f"API error: {exc}") from exc
+                raise LLMError("API error: {error}", error=exc) from exc
         except AuthenticationError as exc:
             raise LLMError("Authentication failed — check your API key.") from exc
         except RateLimitError as exc:
             raise LLMError("Rate limited by provider — try again shortly.") from exc
         except APIConnectionError as exc:
-            raise LLMError(f"Could not connect to {resolve_base_url(self._config)}: {exc}") from exc
+            raise LLMError(
+                "Could not connect to {url}: {error}", url=resolve_base_url(self._config), error=exc
+            ) from exc
         except APIError as exc:
-            raise LLMError(f"API error: {exc}") from exc
+            raise LLMError("API error: {error}", error=exc) from exc
 
         if not response.choices:
             raise LLMError("LLM returned no choices.")

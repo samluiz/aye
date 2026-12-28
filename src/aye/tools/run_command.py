@@ -15,6 +15,7 @@ from aye.agent.tools_base import RiskLevel, Tool, ToolResult
 from aye.commands import is_blocked, run_command
 from aye.config import SafetyConfig
 from aye.errors import CommandExecutionError
+from aye.i18n import T
 from aye.reminders import notify
 
 _BACKGROUND_SECONDS = 3600
@@ -50,7 +51,8 @@ def _run_in_background(command: str, purpose: str, cwd: Path) -> ToolResult:
 
     threading.Thread(target=wait, daemon=True).start()
     return ToolResult(
-        success=True, output=f"Started. The user will be notified at the end. Output: {log}"
+        success=True,
+        output=T("Started. The user will be notified at the end. Output: {path}", path=log),
     )
 
 
@@ -109,12 +111,12 @@ class RunCommandTool(Tool):
     ) -> ToolResult:
         cmd = command.strip()
         if not cmd:
-            return ToolResult(success=False, output="", error="Empty command.")
+            return ToolResult(success=False, output="", error=T("Empty command."))
         if is_blocked(cmd, self._safety):
             return ToolResult(
                 success=False,
                 output="",
-                error=f"Command blocked by safety policy: {cmd}",
+                error=T("Command blocked by safety policy: {command}", command=cmd),
             )
 
         cwd = Path(self._safety.working_directory).expanduser()
@@ -138,7 +140,9 @@ class RunCommandTool(Tool):
             return ToolResult(
                 success=False,
                 output=result.stdout.strip(),
-                error=f"Command timed out after {self._safety.timeout_seconds}s.",
+                error=T(
+                    "Command timed out after {seconds}s.", seconds=self._safety.timeout_seconds
+                ),
             )
 
         parts: list[str] = []
@@ -146,7 +150,7 @@ class RunCommandTool(Tool):
             parts.append(result.stdout.strip())
         if result.stderr.strip():
             parts.append(f"stderr:\n{result.stderr.strip()}")
-        output = "\n".join(parts) or f"(exited with code {result.exit_code})"
+        output = "\n".join(parts) or T("(exited with code {code})", code=result.exit_code)
         return ToolResult(
             success=result.exit_code == 0,
             output=output,

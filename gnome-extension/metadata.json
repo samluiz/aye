@@ -4,6 +4,7 @@
   "description": "GNOME-native voice and text AI assistant",
   "version": 1,
   "shell-version": ["47", "48", "49", "50"],
+  "gettext-domain": "aye",
   "settings-schema": "org.gnome.shell.extensions.aye",
   "url": "https://github.com/samluiz/aye"
 }

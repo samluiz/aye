@@ -17,6 +17,7 @@ from typing import Any
 
 from aye.config import LLMConfig
 from aye.errors import LLMError
+from aye.i18n import T
 from aye.llm import HARD_TOOL_LIMIT, TOOL_LIMIT_MESSAGE, ToolCall
 
 
@@ -66,14 +67,16 @@ def _check_isolation(executable: str) -> None:
 def test_account_connection() -> tuple[bool, str]:
     """Offline access check, not a cloud entitlement or inference test."""
     if not probe_account():
-        return False, "Sign in to ChatGPT with the Codex app or CLI first."
+        return False, T("Sign in to ChatGPT with the Codex app or CLI first.")
     executable = shutil.which("codex")
     assert executable is not None
     try:
         _check_isolation(executable)
     except LLMError as exc:
         return False, str(exc)
-    return True, "ChatGPT sign-in and isolated tools available locally (cloud access not tested)."
+    return True, T(
+        "ChatGPT sign-in and isolated tools available locally (cloud access not tested)."
+    )
 
 
 class _Transport:

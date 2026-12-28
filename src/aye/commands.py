@@ -287,9 +287,9 @@ def run_command(
         stdout = str(exc.stdout or "")
         stderr = str(exc.stderr or "")
     except FileNotFoundError as exc:
-        raise CommandExecutionError(f"Working directory not found: {cwd}") from exc
+        raise CommandExecutionError("Working directory not found: {path}", path=cwd) from exc
     except OSError as exc:
-        raise CommandExecutionError(f"Failed to execute command: {exc}") from exc
+        raise CommandExecutionError("Failed to execute command: {error}", error=exc) from exc
 
     if len(stdout) > max_output_chars:
         stdout = stdout[:max_output_chars] + "\n... [truncated]"

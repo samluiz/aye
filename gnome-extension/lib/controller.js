@@ -5,6 +5,7 @@ import St from 'gi://St';
 
 import {BackendService} from './backendService.js';
 import {Connection} from './connection.js';
+import {_} from './i18n.js';
 import {State} from './state.js';
 
 const MAX_WAVEFORM_BARS = 14;
@@ -38,6 +39,7 @@ export const Controller = class Controller {
         this._toastTimer = null;
         this._captureTimer = null;
         this._approvalTimer = null;
+        this._reopenIfUnclear = false; // After a typed answer to a desktop question
         this._approvalGeneration = 0;
         this._answering = false;
 
@@ -80,6 +82,12 @@ export const Controller = class Controller {
         return this.state.messages.some(m => m.running && DESKTOP_TOOLS.includes(m.tool));
     }
 
+    // A question that a typed yes or no can answer.
+    get canAnswerInWriting() {
+        const {pendingApproval} = this.state;
+        return !!pendingApproval && !pendingApproval.blocked && pendingApproval.tool !== WAIT_TOOL;
+    }
+
     pause() {
         this._send({type: 'pause'});
     }
@@ -87,6 +95,11 @@ export const Controller = class Controller {
     resume() {
         this._setState({paused: false});
         this._send({type: 'resume'});
+    }
+
+    setLanguage(language) {
+        this._language = language;
+        this._send({type: 'set_interface_language', language});
     }
 
     setPopupHandler(handler) {
@@ -122,7 +135,7 @@ export const Controller = class Controller {
     // ── Backend connection ────────────────────────────────────
 
     async startBackend() {
-        this._setState({status: State.BACKEND_STARTING, statusMessage: 'Starting backend...', error: ''});
+        this._setState({status: State.BACKEND_STARTING, statusMessage: _('Starting backend…'), error: ''});
         try {
             const active = await BackendService.isActive();
             if (!active.ok)
@@ -156,13 +169,15 @@ export const Controller = class Controller {
                 statusMessage: '',
                 error: '',
             });
+            if (this._language)
+                this.setLanguage(this._language);
             this._send({type: 'get_settings'});
         } else if (connState === 'disconnected') {
             this._clearApprovalDispatch();
             this._setState({
                 connectionState: 'disconnected',
                 status: State.DISCONNECTED,
-                statusMessage: 'Backend offline',
+                statusMessage: _('Backend offline'),
                 voice: false,
                 desktop: false,
                 paused: false,
@@ -177,6 +192,8 @@ export const Controller = class Controller {
 
     submitPrompt(text) {
         const cleaned = String(text || '').trim();
+        if (cleaned && this.canAnswerInWriting)
+            return this._answerInWriting(cleaned);
         if (!cleaned || this.state.connectionState !== 'connected' || this.state.status !== State.IDLE)
             return false;
 
@@ -281,9 +298,20 @@ export const Controller = class Controller {
         if (!this.state.pendingApproval || this.state.pendingApproval.blocked)
             return;
         const desktopTool = DESKTOP_TOOLS.includes(this.state.pendingApproval.tool);
-        const payload = {type: 'approve_tool', ...forTask ? {for_task: true} : {}};
-        this._clearApprovalDispatch();
         this._setState({pendingApproval: null});
+        this._dispatchApproval({type: 'approve_tool', ...forTask ? {for_task: true} : {}}, desktopTool);
+    }
+
+    // The backend decides if the text is a clear yes or no. The question stays until then.
+    _answerInWriting(text) {
+        const desktopTool = DESKTOP_TOOLS.includes(this.state.pendingApproval.tool);
+        this._reopenIfUnclear = desktopTool;
+        this._dispatchApproval({type: 'answer_approval', text}, desktopTool);
+        return true;
+    }
+
+    _dispatchApproval(payload, desktopTool) {
+        this._clearApprovalDispatch();
         if (desktopTool) {
             this._popupHandler?.close();
             const generation = this._approvalGeneration;
@@ -336,7 +364,7 @@ export const Controller = class Controller {
         this._send({type: 'update_settings', patch: {llm}});
     }
 
-    copyText(text, feedback = 'Copied') {
+    copyText(text, feedback = _('Copied')) {
         try {
             St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, String(text || ''));
             this.showToast(feedback);
@@ -376,6 +404,9 @@ export const Controller = class Controller {
             break;
         case 'state':
             this._handleStateEvent(event);
+            if (this._reopenIfUnclear && event.state === 'approval_required')
+                this._popupHandler?.open();
+            this._reopenIfUnclear = false;
             break;
 
         case 'audio_level': {
@@ -549,7 +580,7 @@ export const Controller = class Controller {
             this._sound?.playError();
             this._setState({
                 messages: closeText(this.state.messages),
-                error: String(event.message || 'Unknown error'),
+                error: String(event.message || _('Unknown error')),
                 pendingApproval: null,
             });
             this._popupHandler?.open();

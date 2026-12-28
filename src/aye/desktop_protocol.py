@@ -7,6 +7,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from aye.i18n import Shown
+
 # ── Client → Backend commands ─────────────────────────────────
 
 
@@ -30,6 +32,18 @@ class CancelCommand(BaseModel):
 
 class ClearConversationCommand(BaseModel):
     type: Literal["clear_conversation"] = "clear_conversation"
+
+
+class AnswerApprovalCommand(BaseModel):
+    """A typed yes or no to the pending question."""
+
+    type: Literal["answer_approval"] = "answer_approval"
+    text: str
+
+
+class SetInterfaceLanguageCommand(BaseModel):
+    type: Literal["set_interface_language"] = "set_interface_language"
+    language: Literal["en", "pt"]
 
 
 class ApproveToolCommand(BaseModel):
@@ -124,6 +138,8 @@ ClientCommand = (
     | StopRecordingCommand
     | CancelCommand
     | ClearConversationCommand
+    | AnswerApprovalCommand
+    | SetInterfaceLanguageCommand
     | ApproveToolCommand
     | DenyToolCommand
     | RunCommandDirectCommand
@@ -149,6 +165,8 @@ _COMMAND_MAP: dict[str, type[BaseModel]] = {
     "stop_recording": StopRecordingCommand,
     "cancel": CancelCommand,
     "clear_conversation": ClearConversationCommand,
+    "answer_approval": AnswerApprovalCommand,
+    "set_interface_language": SetInterfaceLanguageCommand,
     "approve_tool": ApproveToolCommand,
     "deny_tool": DenyToolCommand,
     "run_command_direct": RunCommandDirectCommand,
@@ -189,7 +207,7 @@ def parse_client_command(raw: str) -> ClientCommand | None:
 class StateEvent(BaseModel):
     type: Literal["state"] = "state"
     state: str
-    message: str = ""
+    message: Shown = ""
 
 
 class AudioLevelEvent(BaseModel):
@@ -207,24 +225,24 @@ class TranscriptEvent(BaseModel):
 class ToolStartedEvent(BaseModel):
     type: Literal["tool_started"] = "tool_started"
     tool: str
-    summary: str
+    summary: Shown
 
 
 class ToolFinishedEvent(BaseModel):
     type: Literal["tool_finished"] = "tool_finished"
     tool: str
     success: bool
-    summary: str
-    output: str = ""
+    summary: Shown
+    output: Shown = ""
 
 
 class ToolApprovalRequiredEvent(BaseModel):
     type: Literal["tool_approval_required"] = "tool_approval_required"
     tool: str
-    summary: str
-    command: str
+    summary: Shown
+    command: Shown  # A real command is never a T, so it stays as it is.
     risk: str = "medium"
-    detail: str = ""
+    detail: Shown = ""
     blocked: bool = False
     task_scope: bool = False
 
@@ -266,14 +284,14 @@ class SettingsEvent(BaseModel):
 class ProviderTestResultEvent(BaseModel):
     type: Literal["provider_test_result"] = "provider_test_result"
     ok: bool
-    message: str
+    message: Shown
 
 
 class ModelsEvent(BaseModel):
     type: Literal["models"] = "models"
     provider: str
     models: list[dict[str, str]] = Field(default_factory=list)
-    message: str = ""
+    message: Shown = ""
 
 
 class AudioTestLevelEvent(BaseModel):
@@ -286,12 +304,12 @@ class AudioTestLevelEvent(BaseModel):
 class VoicePreviewEvent(BaseModel):
     type: Literal["voice_preview"] = "voice_preview"
     playing: bool
-    message: str = ""
+    message: Shown = ""
 
 
 class ErrorEvent(BaseModel):
     type: Literal["error"] = "error"
-    message: str
+    message: Shown
 
 
 class SessionEvent(BaseModel):

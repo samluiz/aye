@@ -75,7 +75,7 @@ class StreamingRecorder:
                 )
             except sd.PortAudioError as exc:
                 self._stream = None
-                raise AudioError(f"Could not open audio input stream: {exc}") from exc
+                raise AudioError("Could not open audio input stream: {error}", error=exc) from exc
 
     def _callback(
         self,
@@ -133,7 +133,8 @@ class StreamingRecorder:
             raise NoSpeechError("That was too short. Try again.")
         if rms < self._min_rms:
             raise NoSpeechError(
-                f"Audio too quiet (RMS {rms:.5f}). Speak louder or choose another mic in Settings."
+                "Audio too quiet (RMS {rms:.5f}). Speak louder or choose another mic in Settings.",
+                rms=rms,
             )
 
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:

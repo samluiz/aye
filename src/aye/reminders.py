@@ -18,6 +18,8 @@ from typing import Any
 
 from platformdirs import user_downloads_path, user_state_path
 
+from aye.i18n import T
+
 log = logging.getLogger("aye")
 
 _PARTIAL = {".part", ".crdownload", ".download", ".partial"}
@@ -116,7 +118,7 @@ class Reminders:
     def _add(self, item: dict[str, Any]) -> None:
         with self._lock:
             if len(self._items) >= _MAX_ITEMS:
-                raise ValueError("There are too many reminders. Cancel some first.")
+                raise ValueError(T("There are too many reminders. Cancel some first."))
             item["id"] = max((other["id"] for other in self._items), default=0) + 1
             self._items.append(item)
             self._save()
@@ -125,21 +127,21 @@ class Reminders:
         if repeat and repeat not in REPEATS:
             raise ValueError(f"repeat must be one of {', '.join(REPEATS)}.")
         if due <= datetime.now():
-            raise ValueError(f"{due:%Y-%m-%d %H:%M} is in the past.")
+            raise ValueError(T("{time} is in the past.", time=f"{due:%Y-%m-%d %H:%M}"))
         self._add({"message": message, "due": due.timestamp(), "repeat": repeat})
         return due
 
     def add_downloads(self, message: str) -> list[str]:
         files = _active_downloads()
         if not files:
-            raise ValueError("No download is running in the Downloads folder.")
+            raise ValueError(T("No download is running in the Downloads folder."))
         self._add({"message": message, "files": files})
         return [Path(file).stem for file in files]
 
     def add_process(self, message: str, name: str) -> int:
         found = _processes(name)
         if not found:
-            raise ValueError(f"No program called {name!r} is running.")
+            raise ValueError(T("No program called {name!r} is running.", name=name))
         self._add({"message": message, "process": name, "pids": found})
         return len(found)
 

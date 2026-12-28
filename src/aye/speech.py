@@ -144,7 +144,9 @@ async def _run(*args: str, text: str | None = None) -> None:
         process = await asyncio.shield(spawning)
         await process.communicate(None if text is None else text.encode("utf-8"))
         if process.returncode != 0:
-            raise AudioError(f"Local speech command failed with exit code {process.returncode}.")
+            raise AudioError(
+                "Local speech command failed with exit code {code}.", code=process.returncode
+            )
     except asyncio.CancelledError:
         # Cancellation can arrive while subprocess creation is still in flight.
         with contextlib.suppress(OSError):
@@ -152,7 +154,7 @@ async def _run(*args: str, text: str | None = None) -> None:
             await _settle(asyncio.create_task(_terminate(process)))
         raise
     except OSError as exc:
-        raise AudioError(f"Could not run local speech output: {exc}") from exc
+        raise AudioError("Could not run local speech output: {error}", error=exc) from exc
     finally:
         if process is not None and process.returncode is None:
             await _settle(asyncio.create_task(_terminate(process)))

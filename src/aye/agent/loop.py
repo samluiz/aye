@@ -29,6 +29,7 @@ from aye.commands import (
 )
 from aye.config import SafetyConfig
 from aye.desktop_control import DESKTOP_TOOL_NAMES, DESKTOP_TOOLS, WAIT_TOOL, DesktopControl
+from aye.i18n import T, shown
 from aye.llm import HARD_TOOL_LIMIT, MAX_TOOL_STEPS, LLMClient, ToolCall
 from aye.providers import TEXT_ONLY
 
@@ -100,18 +101,19 @@ def _step_label(name: str, args: dict[str, Any], controls: list[str] | None = No
     if name == "controls":
         names = ", ".join(f"“{control[:40]}”" for control in controls or [] if control)
         if args.get("action") == "press":
-            return f"Pressed {names or 'a control'}"
+            return T("Pressed {names}", names=names) if names else T("Pressed a control")
         if args.get("action") == "type":
-            return f"Typed “{' '.join(str(args.get('text', '')).split())[:60]}”"
-        return "Read the window"
+            text = " ".join(str(args.get("text", "")).split())[:60]
+            return T("Typed “{text}”", text=text)
+        return T("Read the window")
     if name == "screen":
-        return "Looked at the screen"
+        return T("Looked at the screen")
     if name == "mouse":
-        return "Scrolled" if args.get("action") == "scroll" else "Clicked"
+        return T("Scrolled") if args.get("action") == "scroll" else T("Clicked")
     if keys := args.get("keys"):
-        return "Pressed " + "+".join(map(str, keys))
+        return T("Pressed {names}", names="+".join(map(str, keys)))
     text = " ".join(str(args.get("text", "")).split())
-    return f"Typed “{text[:60]}{'…' if len(text) > 60 else ''}”"
+    return T("Typed “{text}”", text=text[:60] + ("…" if len(text) > 60 else ""))
 
 
 class AgentLoop:
@@ -225,18 +227,18 @@ class AgentLoop:
             answer = await subscriptions.run_subscription(
                 self._llm.config, messages[1:], self._on_delta
             )
-            return sanitize_answer(answer) or "Done."
+            return sanitize_answer(answer) or T("Done.")
         if self._llm.config.provider == "codex":
             answer = await accounts.run_account(
                 self._llm.config, messages, tools, self._handle_tool_call, self._on_delta
             )
-            return sanitize_answer(answer) or "Done."
+            return sanitize_answer(answer) or T("Done.")
 
         if self._llm.config.provider == "claude":
             answer = await subscriptions.run_claude(
                 self._llm.config, messages, tools, self._handle_tool_call, self._on_delta
             )
-            return sanitize_answer(answer) or "Done."
+            return sanitize_answer(answer) or T("Done.")
 
         for _step in range(self._max_iterations):
             if self._cancelled:
@@ -247,7 +249,7 @@ class AgentLoop:
                 return "Cancelled."
 
             if not response.tool_calls:
-                return sanitize_answer(response.content) or "Done."
+                return sanitize_answer(response.content) or T("Done.")
 
             # Record assistant message containing tool_calls per OpenAI protocol.
             messages.append(
@@ -292,7 +294,7 @@ class AgentLoop:
                     }
                 )
 
-        return "Reached maximum tool steps without a final answer."
+        return T("Reached maximum tool steps without a final answer.")
 
     async def _handle_tool_call(self, tc: ToolCall) -> str:
         if self._cancelled:
@@ -316,21 +318,26 @@ class AgentLoop:
                 or "Delete" in arguments.get("keys", [])
             )
             summary = (
-                "Share the selected monitor with your AI provider"
+                T("Share the selected monitor with your AI provider")
                 if tc.name == "screen"
-                else f"{_step_label(tc.name, arguments, controls)} in the active window"
+                else T(
+                    "{step} in the active window", step=_step_label(tc.name, arguments, controls)
+                )
                 if tc.name == "controls"
                 else f"{tc.name} {json.dumps(arguments, ensure_ascii=False)}"
             )
             if sensitive:
-                summary = f"{sensitive} ({_step_label(tc.name, arguments, controls)})"
+                step = _step_label(tc.name, arguments, controls)
+                summary = T("{action} ({step})", action=sensitive, step=step)
             req = ApprovalRequest(
                 tc.name,
                 summary,
                 summary,
                 "high",
-                "Check the target and current window. Allowing the task covers viewing, "
-                "clicking and typing until this request ends.",
+                T(
+                    "Check the target and current window. Allowing the task covers viewing, "
+                    "clicking and typing until this request ends."
+                ),
                 spoken=sensitive or (typed if risky else ""),
             )
             looks_after = self._safety.command_approval == "auto"
@@ -387,14 +394,14 @@ class AgentLoop:
         if tool.name == "run_command":
             cmd = str(tc.arguments.get("command", "")).strip()
             if is_blocked(cmd, self._safety):
-                msg = f"Blocked by safety policy: {cmd}"
+                msg = T("Blocked by safety policy: {command}", command=cmd)
                 self._emit_tool_finish(tool.name, False, label, msg)
                 return f"Error: {msg}"
 
         # 2. Enforce real async user approval for mutating / unapproved actions.
         if self._needs_approval(tool, tc.arguments):
             if self._request_approval is None:
-                msg = "Action requires user approval, which is unavailable in this mode."
+                msg = T("Action requires user approval, which is unavailable in this mode.")
                 self._emit_tool_finish(tool.name, False, summary, msg)
                 return f"Error: {msg}"
 
@@ -403,7 +410,9 @@ class AgentLoop:
             if self._cancelled:
                 return "Cancelled."
             if not approved:
-                self._emit_tool_finish(tool.name, False, label, f"{command}Declined by user.")
+                self._emit_tool_finish(
+                    tool.name, False, label, command + shown(T("Declined by user."))
+                )
                 return "User declined this action."
 
         # 3. Execute tool in worker thread.
@@ -411,7 +420,7 @@ class AgentLoop:
         result = await self._through_extension(tool.name, tc.arguments)
         if result is None:
             result = await asyncio.to_thread(tool.execute, **tc.arguments)
-        output_preview = command + (result.output or result.error)[:500]
+        output_preview = command + shown(result.output or result.error)[:500]
         self._emit_tool_finish(tool.name, result.success, label, output_preview)
         self._read_outside |= tool.name not in {"remember", "remind", "open_target"}
         return result.to_message_text()
@@ -419,7 +428,7 @@ class AgentLoop:
     async def _wait_for_user(self, desktop: DesktopControl, tc: ToolCall) -> str:
         """Pause until the user says they are done. Nothing is captured meanwhile."""
         message = " ".join(str(tc.arguments.get("message", "")).split())[:300]
-        message = message or "Finish this step, then continue."
+        message = message or T("Finish this step, then continue.")
         req = ApprovalRequest(WAIT_TOOL, message, message, "low", "", spoken=message)
         done = self._request_approval is not None and await self._request_approval(req)
         if self._cancelled:
@@ -453,10 +462,18 @@ class AgentLoop:
         if action not in WINDOWS_TOOL["function"]["parameters"]["properties"]["action"]["enum"]:
             return "Error: unknown action."  # The extension has others, which only Aye uses.
         summary = {
-            "brightness": "Screen brightness",
-            "list": "List the open windows",
-            "screenshot": "Take a screenshot",
-        }.get(action, f"Window: {action.replace('_', ' ')}")
+            "brightness": T("Screen brightness"),
+            "list": T("List the open windows"),
+            "screenshot": T("Take a screenshot"),
+            "focus": T("Window: focus"),
+            "minimize": T("Window: minimize"),
+            "maximize": T("Window: maximize"),
+            "restore": T("Window: restore"),
+            "left_half": T("Window: left half"),
+            "right_half": T("Window: right half"),
+            "close": T("Window: close"),
+            "workspace": T("Window: workspace"),
+        }[action]
         if self._safety.command_approval != "auto" and action == "close":
             req = ApprovalRequest("windows", summary, summary, "medium", "")
             if self._request_approval is None or not await self._request_approval(req):
@@ -509,7 +526,7 @@ class AgentLoop:
                 summary=summary,
                 command=cmd,
                 risk=classify_command_risk(cmd),
-                detail=f"Working directory: {self._safety.working_directory}",
+                detail=T("Working directory: {path}", path=self._safety.working_directory),
                 spoken=" ".join(str(args.get("purpose", "")).split())[:100],
                 warning=", ".join(risky_words(cmd)),
             )
@@ -521,7 +538,7 @@ class AgentLoop:
                 summary=summary,
                 command=f"write_file {path}",
                 risk="medium",
-                detail=f"Writes {len(content)} characters to {path}",
+                detail=T("Writes {count} characters to {path}", count=len(content), path=path),
             )
         if tool.name in {"remember", "remind"}:
             return ApprovalRequest(tool.name, summary, summary, "low", "")
@@ -531,7 +548,7 @@ class AgentLoop:
                 summary,
                 summary,
                 "medium",
-                "Allow this action? Read results are shared with your AI provider.",
+                T("Allow this action? Read results are shared with your AI provider."),
             )
         target = str(args.get("target", ""))
         return ApprovalRequest(
@@ -539,7 +556,7 @@ class AgentLoop:
             summary=summary,
             command=f"open {target}",
             risk="low",
-            detail="Opens an app, page or file on your desktop",
+            detail=T("Opens an app, page or file on your desktop"),
         )
 
     def _emit_tool_start(self, tool: str, summary: str) -> None:

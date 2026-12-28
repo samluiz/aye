@@ -28,6 +28,7 @@ from aye.config import AppConfig, LLMConfig, load_config, save_config
 from aye.conversation import ConversationMemory
 from aye.desktop_control import DESKTOP_TOOL_NAMES, WAIT_TOOL, DesktopControl
 from aye.desktop_protocol import (
+    AnswerApprovalCommand,
     AnswerDeltaEvent,
     AnswerDoneEvent,
     AnswerStartEvent,
@@ -53,6 +54,7 @@ from aye.desktop_protocol import (
     ScreenReadyEvent,
     SessionEvent,
     SetDesktopCommand,
+    SetInterfaceLanguageCommand,
     SettingsEvent,
     StartAudioTestCommand,
     StartConversationCommand,
@@ -74,6 +76,7 @@ from aye.desktop_protocol import (
     serialize_event,
 )
 from aye.errors import AyeError, LLMError, NoSpeechError
+from aye.i18n import T, interface_language, set_language, shown, system_language
 from aye.llm import LLMClient
 from aye.models import list_models
 from aye.providers import (
@@ -115,14 +118,13 @@ _SENTENCE_END_SECONDS = 0.8  # A finished sentence is sent sooner than the full 
 _NO_SPEECH_SECONDS = 60
 _WINDOWS_SECONDS = 3
 _REPLY_SECONDS = 8
-_PREVIEW = {
-    "pt": "Oi! Eu sou o seu assistente. Amanhã vai fazer sol, com máxima de vinte e oito graus.",
-    "en": "Hi! I am your assistant. Tomorrow will be sunny, with a high of twenty-eight degrees.",
-}
+_PREVIEW = T(
+    "Hi! I am your assistant. Tomorrow will be sunny, with a high of twenty-eight degrees."
+)
 # Shown while the user must act: False for a yes or no, True when they do a step themselves.
 _ANSWER_HINT = {
-    False: "Press Ctrl+Space to answer by voice.",
-    True: "Press Ctrl+Space when you are done.",
+    False: T("Press Ctrl+Space to answer by voice."),
+    True: T("Press Ctrl+Space when you are done."),
 }
 _ECHO_SECONDS = 0.3  # Let the end of our own speech fade before listening.
 
@@ -204,9 +206,11 @@ class DesktopController:
         self._broadcast = fn
         self._loop = loop
 
+    def _show_error(self, message: str) -> None:
+        log.warning("Shown to user: %s", message)
+        self._send(ErrorEvent(message=message))
+
     def _send(self, event: BackendEvent) -> None:
-        if isinstance(event, ErrorEvent):
-            log.warning("Shown to user: %s", event.message)
         if self._broadcast is not None:
             self._broadcast(event)
 
@@ -254,7 +258,7 @@ class DesktopController:
     async def handle_command(self, raw: str) -> None:
         cmd = parse_client_command(raw)
         if cmd is None:
-            self._send(ErrorEvent(message="Invalid command payload."))
+            self._show_error(T("Invalid command payload."))
             return
 
         if isinstance(cmd, StartConversationCommand):
@@ -265,7 +269,7 @@ class DesktopController:
                 self._start_live()
                 return
             if not speech.available():
-                self._send(ErrorEvent(message="Spoken replies need paplay or aplay."))
+                self._show_error(T("Spoken replies need paplay or aplay."))
                 return
             self._voice = True
             self._send(self.session())
@@ -290,17 +294,16 @@ class DesktopController:
             elif self._state == ServerState.IDLE and cmd.enabled:
                 if self._config.llm.provider in TEXT_ONLY:
                     name = get_template(self._config.llm.provider).display_name
-                    self._send(
-                        ErrorEvent(
-                            message=f"{name} works for text chat only. "
-                            "Choose another provider in Settings for desktop control."
+                    self._show_error(
+                        T(
+                            "{provider} works for text chat only. "
+                            "Choose another provider in Settings for desktop control.",
+                            provider=name,
                         )
                     )
                 elif not self._config.llm.supports_vision:
-                    self._send(
-                        ErrorEvent(
-                            message="Desktop control needs supports_vision = true in config.toml."
-                        )
+                    self._show_error(
+                        T("Desktop control needs supports_vision = true in config.toml.")
                     )
                 else:
                     self._desktop = True
@@ -331,6 +334,10 @@ class DesktopController:
             self._resolve_approval(True, for_task=cmd.for_task)
         elif isinstance(cmd, DenyToolCommand):
             self._resolve_approval(False)
+        elif isinstance(cmd, AnswerApprovalCommand):
+            self._answer_in_writing(cmd.text)
+        elif isinstance(cmd, SetInterfaceLanguageCommand):
+            set_language(cmd.language)
         elif isinstance(cmd, RunCommandDirectCommand):
             await self._handle_run_command_direct(cmd.command)
         elif isinstance(cmd, CaptureScreenCommand):
@@ -360,14 +367,16 @@ class DesktopController:
         key = live_key(mode, self._config.llm)
         if not key:
             var = "GEMINI_API_KEY" if mode == "gemini_live" else "OPENAI_API_KEY"
-            self._send(ErrorEvent(message=f"Set {var} in the backend environment for live voice."))
+            self._show_error(
+                T("Set {variable} in the backend environment for live voice.", variable=var)
+            )
             return
         self._stop_audio_test()
         self._generation += 1
         self._live = self._voice = True
         self._desktop = False
         self._send(self.session())
-        self._set_state(ServerState.THINKING, "Connecting to live voice…")
+        self._set_state(ServerState.THINKING, T("Connecting to live voice…"))
         self._active_task = asyncio.create_task(self._run_live(mode, key, self._generation))
 
     async def _run_live(self, mode: str, key: str, generation: int) -> None:
@@ -388,10 +397,8 @@ class DesktopController:
             await live_voice.run_live(mode, key, self._config.voice.input_device, event)
         except Exception as exc:
             if generation == self._generation:
-                self._send(
-                    ErrorEvent(
-                        message="Live voice failed. " + str(exc).replace(key, "[hidden]")[:240]
-                    )
+                self._show_error(
+                    T("Live voice failed. {error}", error=shown(exc).replace(key, "[hidden]")[:240])
                 )
         finally:
             if generation == self._generation:
@@ -430,12 +437,12 @@ class DesktopController:
         try:
             recorder.start()
         except AyeError as exc:
-            self._send(ErrorEvent(message=str(exc)))
+            self._show_error(str(exc))
             self._set_state(ServerState.IDLE)
             return
 
         self._recorder = recorder
-        self._set_state(ServerState.LISTENING, "Listening...")
+        self._set_state(ServerState.LISTENING, T("Listening..."))
         self._watch_task = asyncio.create_task(self._watch_speech(recorder, generation))
         # Load the model while the user talks, not after.
         self._preload_task = asyncio.create_task(self._preload_model())
@@ -545,7 +552,7 @@ class DesktopController:
             return
         recorder = self._recorder
         self._recorder = None
-        self._set_state(ServerState.TRANSCRIBING, "Transcribing...")
+        self._set_state(ServerState.TRANSCRIBING, T("Transcribing..."))
 
         recorded = None
         draft = self._current_draft() if automatic else None
@@ -570,7 +577,7 @@ class DesktopController:
                     # A cough or noise should not end a handsfree conversation.
                     await self._handle_start_recording(resume=True)
                     return
-                self._send(ErrorEvent(message=str(exc)))
+                self._show_error(str(exc))
                 self._set_state(ServerState.IDLE)
             return
         finally:
@@ -601,10 +608,10 @@ class DesktopController:
     ) -> None:
         cleaned = text.strip()
         if not cleaned:
-            self._send(ErrorEvent(message="Empty prompt."))
+            self._show_error(T("Empty prompt."))
             return
         if self._state != ServerState.IDLE:
-            self._send(ErrorEvent(message="Busy — wait or cancel the current request."))
+            self._show_error(T("Busy — wait or cancel the current request."))
             return
         self._by_voice = False
         await self._start_prompt_task(cleaned, screen_context_id=screen_context_id)
@@ -615,7 +622,7 @@ class DesktopController:
         screen_context_id: str | None,
     ) -> None:
         if self._config.llm.provider != "codex" and needs_setup(self._config):
-            self._send(ErrorEvent(message="Configure an AI provider or start local Ollama first."))
+            self._show_error(T("Configure an AI provider or start local Ollama first."))
             self._send(self._settings_event())
             self._set_state(ServerState.IDLE)
             return
@@ -625,7 +632,7 @@ class DesktopController:
         self._answer_started = False
         self._suppress_delta = False
         self._said = ""
-        self._set_state(ServerState.THINKING, "Thinking...")
+        self._set_state(ServerState.THINKING, T("Thinking..."))
         self._active_task = asyncio.create_task(
             self._run_prompt(prompt, screen_context_id, generation)
         )
@@ -645,6 +652,7 @@ class DesktopController:
                 if self._by_voice and speech.available():
                     self._speaker = speech.Speaker(self._language, self._config.voice.voice)
                 answer = await self._run_agent(prompt, history, generation)
+            answer = shown(answer, self._language if self._speaker else None)
 
             if generation != self._generation:
                 return
@@ -656,7 +664,7 @@ class DesktopController:
             self._send(AnswerDoneEvent(text=answer))
             self._active_agent = None
             if self._speaker is not None:
-                self._set_state(ServerState.SPEAKING, "Speaking…")
+                self._set_state(ServerState.SPEAKING, T("Speaking…"))
                 if self._suppress_delta and answer.startswith(self._said):
                     self._speaker.feed(answer.removeprefix(self._said))
                 # The microphone stays closed, or the assistant would hear and answer itself.
@@ -674,12 +682,12 @@ class DesktopController:
             return
         except AyeError as exc:
             if generation == self._generation:
-                self._send(ErrorEvent(message=str(exc)))
+                self._show_error(str(exc))
                 self._set_state(ServerState.IDLE)
         except Exception as exc:
             log.exception("Unexpected agent error")
             if generation == self._generation:
-                self._send(ErrorEvent(message=f"Internal error: {exc}"))
+                self._show_error(T("Internal error: {error}", error=exc))
                 self._set_state(ServerState.IDLE)
         finally:
             speaker, self._speaker = self._speaker, None
@@ -841,8 +849,25 @@ class DesktopController:
                 self._approval_future = self._approval_request = None
 
         if generation == self._generation:
-            self._set_state(ServerState.THINKING, "Running..." if approved else "Thinking...")
+            self._set_state(ServerState.THINKING, T("Running...") if approved else T("Thinking..."))
         return approved
+
+    def _answer_in_writing(self, text: str) -> None:
+        """Take a typed yes or no, as strictly as a spoken one."""
+        req, future = self._approval_request, self._approval_future
+        if req is None or future is None or future.done() or req.tool == WAIT_TOOL:
+            return
+        answer = voice_approval.parse_reply(text)
+        if answer is not None:
+            self._resolve_approval(answer)
+            return
+        hint = T("That was not a clear yes or no. Nothing was done yet.")
+        self._set_state(ServerState.APPROVAL_REQUIRED, hint)
+
+    @property
+    def _question_language(self) -> str:
+        """Speak as the user did, or as the interface does when they have only typed."""
+        return interface_language() if self._language in ("", "auto") else self._language
 
     def _answer_now(self) -> None:
         """Handle the shortcut while something waits for the user."""
@@ -864,7 +889,7 @@ class DesktopController:
         async def play() -> None:
             if self._speaker is not None:
                 await self._speaker.drain()  # Never talk over ourselves or into the reply.
-            await speech.speak(text, self._language, self._config.voice.voice)
+            await speech.speak(text, self._question_language, self._config.voice.voice)
 
         question = self._question = asyncio.create_task(play())
         try:
@@ -891,21 +916,23 @@ class DesktopController:
         """Ask aloud and accept a clear yes or no. The buttons keep working meanwhile."""
         try:
             if req.tool == WAIT_TOOL:
-                await self._say(req.spoken)
+                await self._say(shown(req.spoken, self._question_language))
                 return
-            action = voice_approval.describe(req.tool, req.spoken, req.command, self._language)
+            language = self._question_language
+            spoken = shown(req.spoken, language)
+            action = voice_approval.describe(req.tool, spoken, req.command, language)
             described = req.tool == "run_command" and req.spoken
-            warning = voice_approval.caution(req.warning, self._language) if described else ""
+            warning = voice_approval.caution(req.warning, language) if described else ""
             for attempt in range(2):
                 if attempt or not silent:
                     # The microphone opens after playback, so the question cannot answer itself.
                     await self._say(
                         voice_approval.question(
-                            action, self._language, warning=warning, retry=attempt > 0
+                            action, language, warning=warning, retry=attempt > 0
                         )
                     )
                 await asyncio.sleep(_ECHO_SECONDS)
-                self._set_state(ServerState.APPROVAL_REQUIRED, "Listening. Say yes or no.")
+                self._set_state(ServerState.APPROVAL_REQUIRED, T("Listening. Say yes or no."))
                 try:
                     reply = await self._listen_for_reply()
                 finally:
@@ -987,7 +1014,7 @@ class DesktopController:
                     summary=cmd,
                     command=cmd,
                     risk="high",
-                    detail="Blocked by safety policy.",
+                    detail=T("Blocked by safety policy."),
                     blocked=True,
                 )
             )
@@ -1006,7 +1033,7 @@ class DesktopController:
                 summary=cmd,
                 command=cmd,
                 risk=classify_command_risk(cmd),
-                detail=f"Working directory: {self._config.safety.working_directory}",
+                detail=T("Working directory: {path}", path=self._config.safety.working_directory),
             )
             approved = await self._await_user_approval(req, generation)
             if not approved or generation != self._generation:
@@ -1025,7 +1052,11 @@ class DesktopController:
                 self._config.safety.timeout_seconds,
                 self._config.safety.max_output_chars,
             )
-            out = result.stdout.strip() or result.stderr.strip() or f"Exited {result.exit_code}"
+            out = (
+                result.stdout.strip()
+                or result.stderr.strip()
+                or shown(T("Exited {code}", code=result.exit_code))
+            )
             self._send(
                 ToolFinishedEvent(
                     tool="run_command",
@@ -1039,7 +1070,7 @@ class DesktopController:
             return
         except Exception as exc:
             if generation == self._generation:
-                self._send(ErrorEvent(message=str(exc)))
+                self._show_error(str(exc))
                 self._set_state(ServerState.IDLE)
         finally:
             if generation == self._generation:
@@ -1095,7 +1126,7 @@ class DesktopController:
         generation = self._generation
         result = await capture_screen()
         if isinstance(result, AyeError):
-            self._send(ErrorEvent(message=str(result)))
+            self._show_error(str(result))
             return
         if generation != self._generation:
             result.image_path.unlink(missing_ok=True)
@@ -1127,7 +1158,7 @@ class DesktopController:
                 updated.llm.model = probe_ollama_model() or ""
             save_config(updated)
         except Exception as exc:
-            self._send(ErrorEvent(message=f"Invalid settings: {exc}"))
+            self._show_error(T("Invalid settings: {error}", error=exc))
             return
 
         # Keep the previous endpoint's key too, so switching back does not lose it.
@@ -1144,7 +1175,7 @@ class DesktopController:
         try:
             test_cfg = apply_settings_patch(self._config, {"llm": llm_override or {}}).llm
         except ValueError:
-            self._send(ProviderTestResultEvent(ok=False, message="Invalid provider settings."))
+            self._send(ProviderTestResultEvent(ok=False, message=T("Invalid provider settings.")))
             return
         ok, message = await asyncio.to_thread(test_provider_connection, test_cfg)
         self._send(ProviderTestResultEvent(ok=ok, message=message))
@@ -1157,13 +1188,15 @@ class DesktopController:
         except LLMError as exc:
             event = ModelsEvent(provider=provider, message=str(exc))
         except ValueError:
-            event = ModelsEvent(provider=provider, message="Invalid provider settings.")
+            event = ModelsEvent(provider=provider, message=T("Invalid provider settings."))
         self._send(event)
 
     async def _handle_preview_voice(self, voice: str) -> None:
         await self._stop_preview()
         if self._state != ServerState.IDLE:
-            self._send(VoicePreviewEvent(playing=False, message="Finish the conversation first."))
+            self._send(
+                VoicePreviewEvent(playing=False, message=T("Finish the conversation first."))
+            )
             return
         self._preview_task = asyncio.create_task(self._preview_voice(voice))
 
@@ -1178,17 +1211,17 @@ class DesktopController:
         if language in ("", "auto"):
             language = self._language
         language = "pt" if language.startswith("pt") else "en"
-        self._send(VoicePreviewEvent(playing=True, message="Preparing the voice…"))
-        message = ""
+        self._send(VoicePreviewEvent(playing=True, message=T("Preparing the voice…")))
+        message: str = ""
         try:
             await asyncio.to_thread(speech.prepare)
-            await speech.speak(_PREVIEW[language], language, voice)
+            await speech.speak(shown(_PREVIEW, language), language, voice)
         except asyncio.CancelledError:
             self._send(VoicePreviewEvent(playing=False))
             raise
         except Exception as exc:
             log.warning("Voice preview failed", exc_info=True)
-            message = f"Could not play this voice: {exc}"
+            message = T("Could not play this voice: {error}", error=exc)
         self._send(VoicePreviewEvent(playing=False, message=message))
 
     def _handle_start_audio_test(self, device: str | None) -> None:
@@ -1209,7 +1242,7 @@ class DesktopController:
         try:
             session.start()
         except AyeError as exc:
-            self._send(ErrorEvent(message=str(exc)))
+            self._show_error(str(exc))
             return
         self._audio_test = session
 
@@ -1378,6 +1411,7 @@ class DesktopServer:
 def run_server(host: str | None = None, port: int | None = None) -> None:
     """Start the local WebSocket server (blocking)."""
     logging.basicConfig(level=logging.INFO, format="[aye] %(levelname)s: %(message)s")
+    set_language(system_language())  # Until the extension says what the user chose.
     config = load_config(auto_detect=True, probe_local=True)
     if host:
         config.server.host = host

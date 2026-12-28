@@ -330,13 +330,13 @@ def load_config(*, auto_detect: bool = True, probe_local: bool = False) -> AppCo
     try:
         raw = tomllib.loads(path.read_text())
     except Exception as exc:
-        raise ConfigError(f"Failed to parse {path}: {exc}") from exc
+        raise ConfigError("Failed to parse {path}: {error}", path=path, error=exc) from exc
 
     migrated = _migrate_legacy_data(raw)
     try:
         cfg = AppConfig.model_validate(migrated)
     except Exception as exc:
-        raise ConfigError(f"Invalid configuration in {path}: {exc}") from exc
+        raise ConfigError("Invalid configuration in {path}: {error}", path=path, error=exc) from exc
 
     return _auto_detect_llm(cfg, probe_local=probe_local) if auto_detect else cfg
 

@@ -16,6 +16,7 @@ from typing import Any, Protocol
 
 from aye.accessibility import Accessibility, AccessibilityError
 from aye.desktop_portal import PortalSession
+from aye.i18n import T
 
 
 class DesktopBackend(Protocol):
@@ -206,7 +207,7 @@ class DesktopControl:
     async def execute(self, name: str, args: dict[str, Any]) -> str:
         async with self._lock:
             if self._closed:
-                return "Desktop control is closed; explicitly enable a new session."
+                return T("Desktop control is closed; explicitly enable a new session.")
             self._active = asyncio.current_task()
             try:
                 async with asyncio.timeout(120):
@@ -220,7 +221,7 @@ class DesktopControl:
                 return f"Error: {exc}"  # Nothing was sent, so the session can go on.
             except Exception as exc:
                 await asyncio.shield(self._shutdown())
-                return f"Desktop control stopped: {exc}"
+                return T("Desktop control stopped: {error}", error=exc)
             finally:
                 self._active = None
 

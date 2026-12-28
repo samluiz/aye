@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from aye.errors import AyeError
+from aye.i18n import T
 from aye.screen_capture_portal import HAS_DBUS_NEXT, capture_screenshot_via_portal
 
 
@@ -67,11 +68,11 @@ def _capture_with_gnome_screenshot() -> CapturedScreen | AyeError:
             timeout=15,
         )
     except subprocess.CalledProcessError as exc:
-        return AyeError((exc.stderr or "Screen capture failed.").strip())
+        return AyeError((exc.stderr or "").strip() or T("Screen capture failed."))
     except subprocess.TimeoutExpired:
         return AyeError("Screen capture timed out.")
     except OSError as exc:
-        return AyeError(f"Screen capture failed: {exc}")
+        return AyeError("Screen capture failed: {error}", error=exc)
 
     width, height = png_dimensions(image_path)
     return CapturedScreen(
@@ -100,10 +101,10 @@ def ocr_screen(image_path: Path, language: str = "auto") -> str | AyeError:
     except subprocess.TimeoutExpired:
         return AyeError("OCR timed out.")
     except OSError as exc:
-        return AyeError(f"OCR failed: {exc}")
+        return AyeError("OCR failed: {error}", error=exc)
 
     if proc.returncode != 0:
-        return AyeError((proc.stderr or "OCR failed.").strip())
+        return AyeError((proc.stderr or "").strip() or T("OCR failed."))
     return proc.stdout.strip()
 
 

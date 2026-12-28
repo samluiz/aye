@@ -6,6 +6,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {Controller} from './lib/controller.js';
+import {loadLanguage} from './lib/i18n.js';
 import {Notifications} from './lib/notifications.js';
 import {PointerWatch} from './lib/pointerWatch.js';
 import {SoundFeedback} from './lib/soundFeedback.js';
@@ -24,20 +25,21 @@ export default class AyeExtension extends Extension {
         this._pointerWatch = null;
         this._keybindingActive = false;
         this._shortcutSignalId = null;
+        this._languageSignalId = null;
     }
 
     enable() {
         try {
             this._settings = this.getSettings();
+            const language = loadLanguage(this._settings, this.path);
             const sound = new SoundFeedback(this._settings);
             const notifications = new Notifications(
                 () => !!(this._indicator && this._indicator.menu.isOpen),
             );
 
             this._controller = new Controller(this._settings, sound, notifications);
-            this._indicator = new PanelIndicator(this._controller);
-            Main.panel.addToStatusArea('aye', this._indicator, 1, 'right');
-            this._overlay = new DesktopOverlay(this._controller);
+            this._controller.setLanguage(language);
+            this._buildInterface();
             this._pointerWatch = new PointerWatch(this._controller);
             this._controller.setWindowsHandler(manageWindows);
 
@@ -53,9 +55,22 @@ export default class AyeExtension extends Extension {
                 'changed::shortcut-enabled',
                 () => this._syncKeybinding(),
             );
+            this._languageSignalId = this._settings.connect('changed::interface-language', () => {
+                this._controller.setLanguage(loadLanguage(this._settings, this.path));
+                this._buildInterface();
+            });
         } catch (e) {
             log(`[aye] enable error: ${e}\n${e.stack || ''}`);
         }
+    }
+
+    // Built again when the language changes. The conversation is in the controller.
+    _buildInterface() {
+        this._overlay?.destroy();
+        this._indicator?.destroy();
+        this._indicator = new PanelIndicator(this._controller);
+        Main.panel.addToStatusArea('aye', this._indicator, 1, 'right');
+        this._overlay = new DesktopOverlay(this._controller);
     }
 
     _syncKeybinding() {
@@ -116,6 +131,10 @@ export default class AyeExtension extends Extension {
         if (this._shortcutSignalId && this._settings) {
             this._settings.disconnect(this._shortcutSignalId);
             this._shortcutSignalId = null;
+        }
+        if (this._languageSignalId && this._settings) {
+            this._settings.disconnect(this._languageSignalId);
+            this._languageSignalId = null;
         }
         if (this._keybindingActive) {
             try {

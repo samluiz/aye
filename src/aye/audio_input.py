@@ -50,14 +50,16 @@ def start_input_stream(
         detail += f"; {len(errors) - 4} more device(s) failed"
     if device and str(device).strip():
         raise AudioError(
-            f"Could not open selected microphone '{device}'. "
-            "Choose another input device in Aye Preferences."
-            + (f" Details: {detail}" if detail else "")
+            "Could not open the microphone “{device}”. Choose another input device in Aye "
+            "Preferences. Details: {detail}",
+            device=device,
+            detail=detail or "—",
         )
     raise AudioError(
         "Could not open a microphone input stream. "
-        "Check GNOME Settings > Sound > Input and select a microphone, then try again."
-        + (f" Details: {detail}" if detail else "")
+        "Check GNOME Settings > Sound > Input and select a microphone, then try again. "
+        "Details: {detail}",
+        detail=detail or "—",
     )
 
 
@@ -67,7 +69,7 @@ def list_input_devices() -> list[dict[str, object]]:
         devices = list(sd.query_devices())
         hostapis = list(sd.query_hostapis())
     except Exception as exc:
-        raise AudioError(f"Could not list audio input devices: {exc}") from exc
+        raise AudioError("Could not list audio input devices: {error}", error=exc) from exc
 
     default_input = _default_input_index()
     result: list[dict[str, object]] = []
@@ -129,8 +131,10 @@ def test_input_device(device: str | None, sample_rate: int, min_rms: float) -> s
     rms = float(np.sqrt(np.mean(audio**2)))
     if rms < min_rms:
         raise AudioError(
-            f"Microphone input is too quiet (RMS {rms:.5f} < {min_rms}). "
-            "Speak during the test, choose another input device, or lower voice.min_rms."
+            "Microphone input is too quiet (RMS {rms:.5f} < {min_rms}). "
+            "Speak during the test, choose another input device, or lower voice.min_rms.",
+            rms=rms,
+            min_rms=min_rms,
         )
     return f"Microphone test succeeded (RMS {rms:.5f})."
 

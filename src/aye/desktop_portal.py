@@ -19,6 +19,7 @@ from typing import Any
 from dbus_next import BusType, Message, MessageType, Variant  # type: ignore[attr-defined]
 from dbus_next.aio import MessageBus  # type: ignore[attr-defined]
 
+from aye.i18n import T
 from aye.secrets import get_secret_store
 
 DEST = "org.freedesktop.portal.Desktop"
@@ -35,7 +36,7 @@ MAX_PNG = 32 * 1024 * 1024
 
 async def _check_capture() -> None:
     if not shutil.which("gst-launch-1.0") or not shutil.which("gst-inspect-1.0"):
-        raise RuntimeError("Install GStreamer tools and PipeWire, video conversion, PNG plugins")
+        raise RuntimeError(T("Install GStreamer tools and PipeWire, video conversion, PNG plugins"))
     for plugin in ("pipewiresrc", "videoconvert", "pngenc", "fdsink"):
         process = await asyncio.create_subprocess_exec(
             "gst-inspect-1.0",
@@ -46,7 +47,7 @@ async def _check_capture() -> None:
         try:
             async with asyncio.timeout(5):
                 if await process.wait():
-                    raise RuntimeError(f"Missing GStreamer plugin: {plugin}")
+                    raise RuntimeError(T("Missing GStreamer plugin: {plugin}", plugin=plugin))
         finally:
             if process.returncode is None:
                 process.kill()
@@ -83,13 +84,13 @@ async def capture_pipewire(fd: int, node: int, serial: int | None) -> bytes:
             while chunk := await process.stdout.read(65536):
                 size += len(chunk)
                 if size > MAX_PNG:
-                    raise RuntimeError("Captured PNG exceeds 32 MiB")
+                    raise RuntimeError(T("Captured PNG exceeds 32 MiB"))
                 chunks.append(chunk)
             if await process.wait():
-                raise RuntimeError("PipeWire frame capture failed; check GStreamer plugins")
+                raise RuntimeError(T("PipeWire frame capture failed; check GStreamer plugins"))
             png = b"".join(chunks)
             if not png.endswith(b"\x00\x00\x00\x00IEND\xaeB`\x82"):
-                raise RuntimeError("PipeWire returned an incomplete PNG")
+                raise RuntimeError(T("PipeWire returned an incomplete PNG"))
             return png
     finally:
         if process.returncode is None:
@@ -147,7 +148,7 @@ class PortalSession:
                 )
             )
         if reply is None or reply.message_type != MessageType.METHOD_RETURN:
-            raise RuntimeError(f"Portal {member} failed")
+            raise RuntimeError(T("Portal {member} failed", member=member))
         return reply
 
     def _signal(self, message: Any) -> None:
@@ -161,7 +162,7 @@ class PortalSession:
             self._revoked = True
             for pending in self._pending.values():
                 if not pending.done():
-                    pending.set_exception(RuntimeError("Desktop portal session was revoked"))
+                    pending.set_exception(RuntimeError(T("Desktop portal session was revoked")))
             if self._revocation_cleanup is None:
                 self._revocation_cleanup = asyncio.create_task(self.close())
         if message.interface == REQUEST and message.member == "Response":
@@ -170,7 +171,9 @@ class PortalSession:
                 if len(message.body) == 2 and message.body[0] == 0:
                     future.set_result(message.body[1])
                 else:
-                    future.set_exception(RuntimeError("Desktop portal permission denied/cancelled"))
+                    future.set_exception(
+                        RuntimeError(T("Desktop portal permission denied/cancelled"))
+                    )
 
     async def _request(
         self,
@@ -194,7 +197,7 @@ class PortalSession:
                 [*body, {**(options or {}), "handle_token": Variant("s", token)}],
             )
             if reply.body != [path]:
-                raise RuntimeError("Portal returned an unexpected request handle")
+                raise RuntimeError(T("Portal returned an unexpected request handle"))
             async with asyncio.timeout(90):
                 result = await future
             completed = True
@@ -214,7 +217,7 @@ class PortalSession:
             self._require_ready()
             return
         if self._revoked:
-            raise RuntimeError("Desktop portal session is closed")
+            raise RuntimeError(T("Desktop portal session is closed"))
         await _check_capture()
         self._bus = MessageBus(bus_type=BusType.SESSION, negotiate_unix_fd=True)
         await self._bus.connect()
@@ -259,7 +262,7 @@ class PortalSession:
             },
         )
         if created["session_handle"].value != self._session:
-            raise RuntimeError("Portal returned an unexpected session handle")
+            raise RuntimeError(T("Portal returned an unexpected session handle"))
         persistence: dict[str, Any] = {}
         if self._remember:
             persistence["persist_mode"] = Variant("u", 2)  # Until the user revokes it.
@@ -288,20 +291,20 @@ class PortalSession:
             # Each token works once, so always keep the newest.
             await asyncio.to_thread(_save_token, str(token_reply.value))
         if started.get("devices") is None or started["devices"].value & 3 != 3:
-            raise RuntimeError("Portal did not grant both keyboard and pointer access")
+            raise RuntimeError(T("Portal did not grant both keyboard and pointer access"))
         streams = started["streams"].value
         if len(streams) != 1:
-            raise RuntimeError("Select exactly one monitor")
+            raise RuntimeError(T("Select exactly one monitor"))
         node, properties = streams[0]
         if properties.get("source_type") is None or properties["source_type"].value != 1:
-            raise RuntimeError("Portal did not identify the selected source as a monitor")
+            raise RuntimeError(T("Portal did not identify the selected source as a monitor"))
         size = properties.get("size")
         if (
             size is None
             or len(size.value) != 2
             or any(type(v) is not int or not 0 < v <= 16384 for v in size.value)
         ):
-            raise RuntimeError("Portal did not provide usable monitor coordinate dimensions")
+            raise RuntimeError(T("Portal did not provide usable monitor coordinate dimensions"))
         self._size = (size.value[0], size.value[1])
         self._node = int(node)
         serial = properties.get("pipewire-serial")
@@ -316,7 +319,7 @@ class PortalSession:
 
     def _require_ready(self) -> None:
         if not self._ready or self._revoked or not self._bus.connected:
-            raise RuntimeError("Desktop portal is disconnected or permission was revoked")
+            raise RuntimeError(T("Desktop portal is disconnected or permission was revoked"))
 
     async def capture(self) -> bytes:
         self._require_ready()

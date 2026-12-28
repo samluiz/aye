@@ -56,7 +56,7 @@ def _fetch(config: LLMConfig) -> list[dict[str, str]]:
         return _parse(config, response.json())
     except (httpx.HTTPError, httpx.InvalidURL, ValueError, AttributeError, TypeError):
         name = get_template(config.provider).display_name
-        raise LLMError(f"Could not load models from {name}.") from None
+        raise LLMError("Could not load models from {name}.", name=name) from None
 
 
 async def list_models(config: LLMConfig) -> list[dict[str, str]]:

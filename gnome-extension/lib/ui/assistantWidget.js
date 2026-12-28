@@ -6,19 +6,26 @@ import Pango from 'gi://Pango';
 import St from 'gi://St';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
+import {_, N_} from '../i18n.js';
 import {State} from '../state.js';
 import {renderMarkdown} from './markdownView.js';
 import {ScrollableAnswerArea} from './scrollableAnswer.js';
 import {ThinkingIndicator} from './thinkingIndicator.js';
 
 const STATUS_TEXT = {
-    [State.LISTENING]: 'Listening…',
-    [State.TRANSCRIBING]: 'Transcribing…',
-    [State.THINKING]: 'Thinking…',
-    [State.ANSWERING]: 'Answering…',
-    [State.SPEAKING]: 'Speaking…',
-    [State.APPROVAL_REQUIRED]: 'Needs approval',
-    [State.ERROR]: 'Error',
+    [State.LISTENING]: N_('Listening…'),
+    [State.TRANSCRIBING]: N_('Transcribing…'),
+    [State.THINKING]: N_('Thinking…'),
+    [State.ANSWERING]: N_('Answering…'),
+    [State.SPEAKING]: N_('Speaking…'),
+    [State.APPROVAL_REQUIRED]: N_('Needs approval'),
+    [State.ERROR]: N_('Error'),
+};
+
+const RISK_TEXT = {
+    low: N_('Approve action (low risk)'),
+    medium: N_('Approve action (medium risk)'),
+    high: N_('Approve action (high risk)'),
 };
 
 const STEP_ICONS = {
@@ -153,20 +160,20 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         header.add_child(this._statusBadge);
 
         header.add_child(new St.Widget({x_expand: true}));
-        this._stopBtn = makeButton('Stop', 'aye-button aye-secondary-button', () => {
+        this._stopBtn = makeButton(_('Stop'), 'aye-button aye-secondary-button', () => {
             this._controller.cancel();
         });
         this._stopBtn.y_align = Clutter.ActorAlign.CENTER;
-        this._stopBtn.accessible_name = 'Stop task, voice, and desktop access (Ctrl+Shift+Esc)';
+        this._stopBtn.accessible_name = _('Stop task, voice, and desktop access (Ctrl+Shift+Esc)');
         header.add_child(this._stopBtn);
 
-        const clearBtn = makeIconButton('list-add-symbolic', '', 'New conversation', () => {
+        const clearBtn = makeIconButton('list-add-symbolic', '', _('New conversation'), () => {
             this._controller.clearConversation();
             this.focusInput();
         });
         header.add_child(clearBtn);
 
-        const prefsBtn = makeIconButton('emblem-system-symbolic', '', 'Settings', () => {
+        const prefsBtn = makeIconButton('emblem-system-symbolic', '', _('Settings'), () => {
             this._onClosePopup?.();
             this._onOpenPrefs?.();
         });
@@ -215,9 +222,9 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
     }
 
     _buildQuickSetup(container) {
-        container.add_child(wrapLabel('Quick Setup', 'aye-pill-label'));
+        container.add_child(wrapLabel(_('Quick Setup'), 'aye-pill-label'));
         container.add_child(wrapLabel(
-            'For ChatGPT, run “codex login” once. More providers and models are in Settings.',
+            _('For ChatGPT, run “codex login” once. More providers and models are in Settings.'),
             'aye-hint',
         ));
 
@@ -233,7 +240,7 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         container.add_child(providerRow);
 
         this._setupKeyEntry = new St.Entry({
-            hint_text: 'Paste API key (sk-...)',
+            hint_text: _('Paste API key (sk-...)'),
             style_class: 'aye-entry',
             can_focus: true,
             x_expand: true,
@@ -241,10 +248,10 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         container.add_child(this._setupKeyEntry);
         this._setupKeyEntry.clutter_text.set_password_char('●');
 
-        const saveBtn = makeButton('Save & Start', 'aye-button aye-primary-button', () => {
+        const saveBtn = makeButton(_('Save & Start'), 'aye-button aye-primary-button', () => {
             const key = this._setupKeyEntry.get_text().trim();
             if (!['codex', 'ollama'].includes(this._setupProvider) && !key) {
-                this._controller.showToast('Paste an API key first');
+                this._controller.showToast(_('Paste an API key first'));
                 return;
             }
             this._controller.saveQuickSetup({
@@ -268,7 +275,7 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         }
         this._setupKeyEntry.visible = !['codex', 'ollama'].includes(providerId);
         this._setupKeyEntry.set_hint_text(
-            providerId === 'openrouter' ? 'Paste OpenRouter API key' : 'Paste OpenAI API key (sk-...)',
+            providerId === 'openrouter' ? _('Paste OpenRouter API key') : _('Paste OpenAI API key (sk-...)'),
         );
     }
 
@@ -288,16 +295,16 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
 
         const row = hbox(6);
         this._listeningLabel = new St.Label({
-            text: 'Listening… (Ctrl+Space to send)',
+            text: _('Listening… (Ctrl+Space to send)'),
             style_class: 'aye-listening-label',
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
         });
         row.add_child(this._listeningLabel);
-        row.add_child(makeButton('Send', 'aye-button aye-primary-button', () => {
+        row.add_child(makeButton(_('Send'), 'aye-button aye-primary-button', () => {
             this._controller.stopRecording();
         }));
-        row.add_child(makeButton('Cancel', 'aye-button aye-secondary-button', () => {
+        row.add_child(makeButton(_('Cancel'), 'aye-button aye-secondary-button', () => {
             this._controller.cancel();
         }));
         container.add_child(row);
@@ -309,7 +316,7 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         const input = hbox(4, 'aye-input-container');
 
         this._entry = new St.Entry({
-            hint_text: 'Ask anything or run a PC task…',
+            hint_text: _('Ask anything or run a PC task…'),
             style_class: 'aye-prompt-input',
             can_focus: true,
             x_expand: true,
@@ -318,11 +325,11 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         this._entry.clutter_text.connect('activate', () => this._submitEntry());
         input.add_child(this._entry);
 
-        this._cameraBtn = makeIconButton('camera-photo-symbolic', '', 'Attach a screenshot',
+        this._cameraBtn = makeIconButton('camera-photo-symbolic', '', _('Attach a screenshot'),
             () => this._controller.captureScreen());
         input.add_child(this._cameraBtn);
 
-        this._micBtn = makeIconButton('audio-input-microphone-symbolic', '', 'Dictate one message', () => {
+        this._micBtn = makeIconButton('audio-input-microphone-symbolic', '', _('Dictate one message'), () => {
             if (this._controller.state.status === State.SPEAKING)
                 this._controller.interrupt();
             else if (this._controller.state.voice)
@@ -334,24 +341,24 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         });
         input.add_child(this._micBtn);
 
-        this._sendBtn = makeIconButton('go-up-symbolic', 'aye-send', 'Send message',
+        this._sendBtn = makeIconButton('go-up-symbolic', 'aye-send', _('Send message'),
             () => this._submitEntry());
         input.add_child(this._sendBtn);
         this._shell.add_child(input);
 
         const sessionRow = hbox(8);
-        this._handsfreeBtn = makeToggle('audio-headphones-symbolic', 'Handsfree', () => {
+        this._handsfreeBtn = makeToggle('audio-headphones-symbolic', _('Handsfree'), () => {
             if (this._controller.state.voice)
                 this._controller.cancel();
             else
                 this._controller.startConversation();
         });
         sessionRow.add_child(this._handsfreeBtn);
-        this._desktopBtn = makeToggle('video-display-symbolic', 'Desktop control', () => {
+        this._desktopBtn = makeToggle('video-display-symbolic', _('Desktop control'), () => {
             this._controller.setDesktop(!this._controller.state.desktop);
         });
         sessionRow.add_child(this._desktopBtn);
-        this._interruptBtn = makeButton('Interrupt', 'aye-button aye-secondary-button', () => {
+        this._interruptBtn = makeButton(_('Interrupt'), 'aye-button aye-secondary-button', () => {
             this._controller.interrupt();
         });
         sessionRow.add_child(this._interruptBtn);
@@ -384,29 +391,31 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
     // ── Render ────────────────────────────────────────────────
 
     _render(state) {
-        this._statusBadge.set_text(this._statusText(state));
+        this._statusBadge.set_text(this.statusText(state));
         const connected = state.connectionState === 'connected';
         const idle = state.status === State.IDLE;
         this._stopBtn.visible = connected && (!idle || state.voice || state.desktop);
         this._desktopBtn.reactive = connected && (idle || state.desktop);
-        this._desktopBtn.setText(state.desktop ? 'Desktop control on' : 'Desktop control');
+        this._desktopBtn.setText(state.desktop ? _('Desktop control on') : _('Desktop control'));
         this._desktopNote.visible = state.desktop;
         this._desktopNote.set_text(state.config?.safety?.command_approval === 'auto'
-            ? 'Aye can view the screen and use the mouse and keyboard. It asks before risky steps. Ctrl+Shift+Esc stops it.'
-            : 'Aye can view the screen and use the mouse and keyboard. You approve each action or the whole task.');
+            ? _('Aye can view the screen and use the mouse and keyboard. It asks before risky steps. Ctrl+Shift+Esc stops it.')
+            : _('Aye can view the screen and use the mouse and keyboard. You approve each action or the whole task.'));
         this._desktopBtn.set_checked(state.desktop);
         this._interruptBtn.visible = state.status === State.SPEAKING;
         this._handsfreeBtn.visible = !!state.capabilities?.tts;
         const live = {gemini_live: 'Gemini Live', openai_realtime: 'OpenAI Realtime'}[state.config?.voice?.mode];
         this._handsfreeBtn.reactive = connected && (idle || state.voice) && (!!live || !state.needsSetup) && !!state.capabilities?.voice;
-        this._handsfreeBtn.setText(state.voice ? 'End handsfree' : live || 'Handsfree');
+        this._handsfreeBtn.setText(state.voice ? _('End handsfree') : live || _('Handsfree'));
         this._handsfreeBtn.set_checked(state.voice);
         this._cameraBtn.visible = !!state.capabilities?.screen;
         this._cameraBtn.reactive = connected && idle;
         this._micBtn.reactive = connected && !state.needsSetup && !!state.capabilities?.voice;
         this._micBtn.set_checked(state.status === State.LISTENING);
-        this._micBtn.accessible_name = state.voice ? 'End voice conversation' : 'Dictate one message';
-        this._sendBtn.reactive = connected && idle && !state.needsSetup;
+        this._micBtn.accessible_name = state.voice ? _('End voice conversation') : _('Dictate one message');
+        const answering = this._controller.canAnswerInWriting;
+        this._sendBtn.reactive = connected && !state.needsSetup && (idle || answering);
+        this._entry.set_hint_text(answering ? _('Type yes or no…') : _('Ask anything or run a PC task…'));
 
         // First-run inline setup
         const showSetup = state.connectionState === 'connected' && state.needsSetup;
@@ -421,9 +430,9 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
                 this._waveformBars[i].height = Math.max(4, Math.round(4 + v * 24));
             }
             this._listeningLabel.set_text(
-                state.speaking ? 'Hearing you…' : state.config?.voice?.auto_finish === false
-                    ? 'Listening… Ctrl+Space to send'
-                    : 'Listening… pause to send',
+                state.speaking ? _('Hearing you…') : state.config?.voice?.auto_finish === false
+                    ? _('Listening… Ctrl+Space to send')
+                    : _('Listening… pause to send'),
             );
         }
 
@@ -445,15 +454,15 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         this._toastLabel.set_text(state.toast || '');
     }
 
-    _statusText(state) {
+    statusText(state) {
         if (state.status === State.DISCONNECTED)
-            return 'Offline';
+            return _('Offline');
         if (state.status === State.BACKEND_STARTING)
-            return 'Starting…';
+            return _('Starting…');
         if (state.status !== State.IDLE)
-            return STATUS_TEXT[state.status] ?? '';
+            return _(STATUS_TEXT[state.status]);
         if (state.voice)
-            return 'Voice on';
+            return _('Voice on');
         const name = {gemini: 'Gemini', claude: 'Claude', opencode: 'OpenCode Go'}[state.config?.llm?.provider];
         if (name)
             return name;
@@ -473,7 +482,7 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         this._screenChip.visible = true;
         const dims = screen.width && screen.height ? ` (${screen.width}×${screen.height})` : '';
         this._screenChip.add_child(new St.Label({
-            text: `Screenshot attached${dims}`,
+            text: `${_('Screenshot attached')}${dims}`,
             style_class: 'aye-screen-attachment-title',
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
@@ -502,7 +511,7 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
 
         const waiting = approval.tool === 'wait_for_user';
         this._approvalBox.add_child(wrapLabel(
-            waiting ? 'Your turn' : approval.blocked ? 'Blocked by safety policy' : `Approve action (${approval.risk} risk)`,
+            waiting ? _('Your turn') : approval.blocked ? _('Blocked by safety policy') : _(RISK_TEXT[approval.risk] ?? RISK_TEXT.high),
             riskClass,
         ));
         this._approvalBox.add_child(wrapLabel(approval.command || approval.summary, 'aye-command-text'));
@@ -512,18 +521,18 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         const btnRow = hbox(6, 'aye-button-row');
         if (!approval.blocked) {
             if (approval.taskScope) {
-                btnRow.add_child(makeButton('Allow for this task', 'aye-button aye-primary-button', () => {
+                btnRow.add_child(makeButton(_('Allow for this task'), 'aye-button aye-primary-button', () => {
                     this._controller.approveTool(true);
                 }));
             }
             btnRow.add_child(makeButton(
-                waiting ? 'Continue' : approval.taskScope ? 'Allow once' : 'Approve',
+                waiting ? _('Continue') : approval.taskScope ? _('Allow once') : _('Approve'),
                 `aye-button ${approval.taskScope ? 'aye-secondary-button' : 'aye-primary-button'}`,
                 () => this._controller.approveTool(),
             ));
         }
         btnRow.add_child(makeButton(
-            waiting ? 'I can’t do this' : approval.blocked ? 'Dismiss' : 'Deny',
+            waiting ? _('I can’t do this') : approval.blocked ? _('Dismiss') : _('Deny'),
             'aye-button aye-secondary-button',
             () => this._controller.denyTool(),
         ));
@@ -558,8 +567,8 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
 
         if (state.status === State.DISCONNECTED) {
             const box = vbox(6);
-            box.add_child(wrapLabel('Backend service is not running.', 'aye-hint'));
-            box.add_child(makeButton('Start Backend', 'aye-button aye-primary-button', () => {
+            box.add_child(wrapLabel(_('Backend service is not running.'), 'aye-hint'));
+            box.add_child(makeButton(_('Start Backend'), 'aye-button aye-primary-button', () => {
                 this._controller.startBackend();
             }));
             content.add_child(box);
@@ -568,7 +577,7 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
 
         if (state.messages.length === 0 && !state.needsSetup && state.status === State.IDLE) {
             content.add_child(wrapLabel(
-                'Press Ctrl+Space to speak, or type below.',
+                _('Press Ctrl+Space to speak, or type below.'),
                 'aye-hint',
             ));
             return;
@@ -604,7 +613,7 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         }
 
         if (state.status === State.TRANSCRIBING || state.status === State.THINKING) {
-            const label = state.status === State.TRANSCRIBING ? 'Transcribing' : 'Thinking';
+            const label = state.status === State.TRANSCRIBING ? _('Transcribing') : _('Thinking');
             this._thinkingIndicator = new ThinkingIndicator({label});
             this._thinkingIndicator.start();
             const row = hbox(6);
@@ -637,7 +646,7 @@ export const AssistantWidget = class AssistantWidget extends PopupMenu.PopupBase
         label.clutter_text.set_ellipsize(Pango.EllipsizeMode.END);
         row.add_child(label);
         if (!msg.running && !msg.success)
-            row.add_child(new St.Label({text: 'Failed', style_class: 'aye-step-failed'}));
+            row.add_child(new St.Label({text: _('Failed'), style_class: 'aye-step-failed'}));
 
         const hasDetails = !msg.running && !!msg.output;
         const button = new St.Button({

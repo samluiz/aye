@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from aye.errors import AyeError
+from aye.i18n import T
 
 try:
     from dbus_next import BusType, Message, Variant  # type: ignore[attr-defined]
@@ -58,12 +59,12 @@ def _ensure_temp_dir() -> Path | None:
 
 def _uri_to_path(uri: str) -> Path | AyeError:
     if not uri.startswith("file://"):
-        return AyeError(f"Portal returned non-file URI: {uri}")
+        return AyeError("Portal returned non-file URI: {uri}", uri=uri)
     parsed = urlparse(uri)
     try:
         return Path(unquote(parsed.path)).resolve()
     except Exception as exc:
-        return AyeError(f"Invalid portal URI path: {exc}")
+        return AyeError("Invalid portal URI path: {error}", error=exc)
 
 
 def _copy_portal_file(source: Path) -> Path | AyeError:
@@ -75,7 +76,7 @@ def _copy_portal_file(source: Path) -> Path | AyeError:
     try:
         shutil.copy2(str(source), str(dest))
     except Exception as exc:
-        return AyeError(f"Could not copy portal screenshot: {exc}")
+        return AyeError("Could not copy portal screenshot: {error}", error=exc)
 
     if not dest.exists() or dest.stat().st_size == 0:
         return AyeError("Portal screenshot copy is empty or missing.")
@@ -115,7 +116,7 @@ async def capture_screenshot_via_portal(
     """
     if not HAS_DBUS_NEXT:
         return PortalScreenshotResult(
-            ok=False, error="dbus-next is required for portal screenshots."
+            ok=False, error=T("dbus-next is required for portal screenshots.")
         )
 
     bus = await MessageBus(bus_type=BusType.SESSION).connect()
@@ -141,14 +142,16 @@ async def capture_screenshot_via_portal(
         except DBusError as e:
             return PortalScreenshotResult(
                 ok=False,
-                error=f"XDG Desktop Portal Screenshot call failed: {e}",
+                error=T("XDG Desktop Portal Screenshot call failed: {error}", error=e),
             )
 
         assert reply is not None, "bus.call returned None"
         raw_body = reply.body if isinstance(reply.body, list) else [reply.body]
         request_path = str(raw_body[0]) if raw_body else ""
         if not request_path:
-            return PortalScreenshotResult(ok=False, error="Portal did not return a request handle.")
+            return PortalScreenshotResult(
+                ok=False, error=T("Portal did not return a request handle.")
+            )
 
         request_node = _request_introspection()
         request_proxy = bus.get_proxy_object(DESTINATION, request_path, request_node)
@@ -168,21 +171,27 @@ async def capture_screenshot_via_portal(
         except TimeoutError:
             return PortalScreenshotResult(
                 ok=False,
-                error=f"XDG Desktop Portal screenshot timed out after {timeout_seconds}s.",
+                error=T(
+                    "XDG Desktop Portal screenshot timed out after {seconds}s.",
+                    seconds=timeout_seconds,
+                ),
             )
 
         if response_code == 1:
-            return PortalScreenshotResult(ok=False, error="Screen capture was cancelled.")
+            return PortalScreenshotResult(ok=False, error=T("Screen capture was cancelled."))
         if response_code != 0:
             return PortalScreenshotResult(
                 ok=False,
-                error=f"Portal screenshot request failed with response code {response_code}.",
+                error=T(
+                    "Portal screenshot request failed with response code {code}.",
+                    code=response_code,
+                ),
             )
 
         uri_variant = results.get("uri")
         if uri_variant is None or not isinstance(uri_variant.value, str):
             return PortalScreenshotResult(
-                ok=False, error="Portal response did not contain a file URI."
+                ok=False, error=T("Portal response did not contain a file URI.")
             )
 
         uri = uri_variant.value
@@ -192,7 +201,7 @@ async def capture_screenshot_via_portal(
 
         if not source.exists() or source.stat().st_size == 0:
             return PortalScreenshotResult(
-                ok=False, error="Portal screenshot file is empty or missing."
+                ok=False, error=T("Portal screenshot file is empty or missing.")
             )
 
         dest = _copy_portal_file(source)

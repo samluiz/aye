@@ -16,6 +16,7 @@ import sounddevice as sd
 from websockets.asyncio.client import ClientConnection, connect
 
 from aye.audio_input import start_input_stream
+from aye.i18n import T
 
 EventCallback = Callable[[str, str], None]
 Message = dict[str, Any]
@@ -93,7 +94,7 @@ class _Playback:
     def append(self, encoded: str) -> None:
         pcm = base64.b64decode(encoded)
         if len(pcm) % 2:
-            raise RuntimeError("Live voice provider sent an incomplete PCM sample")
+            raise RuntimeError(T("Live voice provider sent an incomplete PCM sample"))
         with self._lock:
             self._buffer.extend(pcm)
 
@@ -157,7 +158,7 @@ def _decode(raw: str | bytes) -> Message:
     message: Message = json.loads(raw)
     if error := message.get("error"):
         detail = error.get("message", "Unknown error")
-        raise RuntimeError(f"Live voice provider error: {detail}")
+        raise RuntimeError(T("Live voice provider error: {error}", error=detail))
     return message
 
 

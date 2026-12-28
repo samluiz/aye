@@ -7,6 +7,7 @@ import St from 'gi://St';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
 import {AssistantWidget} from './assistantWidget.js';
+import {_} from '../i18n.js';
 import {State} from '../state.js';
 
 export const PanelIndicator = class PanelIndicator extends PanelMenu.Button {
@@ -67,10 +68,11 @@ export const PanelIndicator = class PanelIndicator extends PanelMenu.Button {
 
     _syncDot(state) {
         const s = state.status;
-        const activity = state.paused ? 'Paused' : state.waitingFor ? 'Waiting for you' : state.controlling ? 'Controlling your PC' : '';
+        const activity = state.paused ? _('Paused') : state.waitingFor ? _('Waiting for you') : state.controlling ? _('Controlling your PC') : '';
         this._activity.text = activity;
         this._activity.visible = !!activity;
-        this.accessible_name = `Aye — ${s}${state.voice ? ', voice on' : ''}${state.desktop ? ', desktop access on' : ''}`;
+        this.accessible_name = ['Aye', this._assistantItem.statusText(state),
+            state.voice && _('voice on'), state.desktop && _('desktop access on')].filter(Boolean).join(', ');
         if (s === State.LISTENING)
             this._dot.style_class = 'system-status-icon aye-panel-icon aye-panel-icon-recording';
         else if (s === State.ERROR || s === State.DISCONNECTED)

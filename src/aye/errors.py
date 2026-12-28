@@ -1,5 +1,15 @@
+from __future__ import annotations
+
+from typing import Any
+
+from aye.i18n import T
+
+
 class AyeError(Exception):
-    """Base exception for all Aye errors."""
+    """Base exception for all Aye errors. Its message is English, and ``shown`` translates it."""
+
+    def __init__(self, text: str = "", **values: Any) -> None:
+        super().__init__(text if isinstance(text, T) else T(text, **values))
 
 
 class ConfigError(AyeError):

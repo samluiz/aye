@@ -24,6 +24,7 @@ def test_gschema_minimal_and_shortcut_enabled_by_default() -> None:
         "activate-shortcut",
         "emergency-stop-shortcut",
         "backend-port",
+        "interface-language",
         "sound-feedback",
     }
     assert keys["shortcut-enabled"].findtext("default") == "true"
@@ -46,6 +47,7 @@ def _run_js(source: str) -> None:
     node = shutil.which("node")
     if not node:
         pytest.skip("Node.js is needed for isolated extension protocol checks")
+    source = _module_source("lib/i18n.js") + source  # Every module may show texts.
     result = subprocess.run(
         [node, "--input-type=module", "-e", source], capture_output=True, text=True, check=False
     )
@@ -433,5 +435,91 @@ assert.deepEqual(parseMarkdown(answer), [
     {type: 'paragraph', text: '**Feito**'},
     {type: 'code_block', language: 'bash', code: 'ls'},
 ]);
+"""
+    )
+
+
+def test_language_of_the_interface() -> None:
+    catalog = EXT_DIR / "locale" / "pt_BR" / "LC_MESSAGES" / "aye.mo"
+    _run_js(
+        "import assert from 'node:assert/strict';\nimport {readFileSync} from 'node:fs';\n"
+        + f"const CATALOG = {str(catalog)!r};\n"
+        + """
+let system = ['en_US.UTF-8', 'en_US', 'en', 'C'];
+const GLib = {
+    get_language_names: () => system,
+    build_filenamev: parts => parts.join('/'),
+};
+const Gio = {File: {new_for_path: path => {
+    assert.ok(CATALOG.endsWith(path));
+    return {load_contents: () => [true, readFileSync(CATALOG)]};
+}}};
+let choice = 'auto';
+const settings = {get_string: key => {
+    assert.equal(key, 'interface-language');
+    return choice;
+}};
+const load = () => loadLanguage(settings, 'gnome-extension');
+assert.equal(load(), 'en');
+assert.equal(_('Approve'), 'Approve');
+choice = 'pt';
+assert.equal(load(), 'pt');
+assert.equal(_('Approve'), 'Aprovar');
+assert.equal(_('Not in the catalog'), 'Not in the catalog');
+assert.equal(fill(_('Using {provider}'), {provider: '$& X'}), 'Usando $& X');
+choice = 'en'; // Portuguese must not stay from before.
+system = ['pt_BR.UTF-8', 'pt_BR', 'pt', 'C'];
+assert.equal(load(), 'en');
+assert.equal(_('Approve'), 'Approve');
+choice = 'auto';
+assert.equal(load(), 'pt');
+system = ['ja_JP.UTF-8', 'ja_JP', 'ja', 'C'];
+assert.equal(load(), 'en');
+"""
+    )
+
+
+def test_typed_answer_is_judged_by_the_backend() -> None:
+    _run_js(
+        "import assert from 'node:assert/strict';\n"
+        + """
+let callback;
+const GLib = {timeout_add: (_p, _ms, fn) => {callback = fn; return 1;}, source_remove: () => {}};
+"""
+        + _module_source("lib/state.js")
+        + _module_source("lib/controller.js")
+        + """
+const controller = new Controller(null);
+const sent = [];
+const popup = [];
+controller.setLanguage('pt');
+controller._connection = {send: payload => { sent.push(payload); return true; }};
+controller.setPopupHandler({open: () => popup.push('open'), close: () => popup.push('close')});
+controller._onConnectionState('connected');
+assert.deepEqual(sent[0], {type: 'set_interface_language', language: 'pt'});
+const ask = (tool, rest = {}) => {
+    controller._onBackendEvent({type: 'state', state: 'approval_required'});
+    controller._onBackendEvent({type: 'tool_approval_required', tool, ...rest});
+    sent.length = popup.length = 0;
+};
+ask('run_command');
+assert.equal(controller.submitPrompt(' talvez '), true);
+assert.deepEqual(sent, [{type: 'answer_approval', text: 'talvez'}]);
+assert.equal(controller.state.pendingApproval.tool, 'run_command'); // Still asking.
+assert.equal(controller.state.messages.length, 0);
+
+ask('mouse'); // The popup must be gone before a click can happen.
+controller.submitPrompt('sim');
+assert.deepEqual([sent, popup], [[], ['close']]);
+callback();
+assert.deepEqual(sent, [{type: 'answer_approval', text: 'sim'}]);
+controller._onBackendEvent({type: 'state', state: 'approval_required', message: 'Unclear'});
+assert.deepEqual(popup, ['close', 'open']);
+
+for (const [tool, rest] of [['run_command', {blocked: true}], ['wait_for_user', {}]]) {
+    ask(tool, rest);
+    assert.equal(controller.submitPrompt('sim'), false);
+    assert.deepEqual(sent, []);
+}
 """
     )

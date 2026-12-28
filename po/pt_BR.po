@@ -1,0 +1,1730 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: aye\n"
+"Report-Msgid-Bugs-To: \n"
+"Language: pt_BR\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: gnome-extension/lib/controller.js
+msgid "Starting backend…"
+msgstr "Iniciando o serviço…"
+
+#: gnome-extension/lib/controller.js
+msgid "Backend offline"
+msgstr "Serviço desligado"
+
+#: gnome-extension/lib/controller.js gnome-extension/lib/ui/markdownView.js
+msgid "Copied"
+msgstr "Copiado"
+
+#: gnome-extension/lib/controller.js
+msgid "Unknown error"
+msgstr "Erro desconhecido"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Listening…"
+msgstr "Ouvindo…"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Transcribing…"
+msgstr "Transcrevendo…"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Thinking…"
+msgstr "Pensando…"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Answering…"
+msgstr "Respondendo…"
+
+#: gnome-extension/lib/ui/assistantWidget.js src/aye/desktop_server.py
+msgid "Speaking…"
+msgstr "Falando…"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Needs approval"
+msgstr "Precisa de aprovação"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Error"
+msgstr "Erro"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Approve action (low risk)"
+msgstr "Aprovar ação (risco baixo)"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Approve action (medium risk)"
+msgstr "Aprovar ação (risco médio)"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Approve action (high risk)"
+msgstr "Aprovar ação (risco alto)"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+#: gnome-extension/lib/ui/desktopOverlay.js gnome-extension/prefs.js
+msgid "Stop"
+msgstr "Parar"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Stop task, voice, and desktop access (Ctrl+Shift+Esc)"
+msgstr "Parar a tarefa, a voz e o acesso à área de trabalho (Ctrl+Shift+Esc)"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "New conversation"
+msgstr "Nova conversa"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Settings"
+msgstr "Configurações"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Quick Setup"
+msgstr "Configuração rápida"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "For ChatGPT, run “codex login” once. More providers and models are in Settings."
+msgstr "Para o ChatGPT, execute “codex login” uma vez. Há mais provedores e modelos nas Configurações."
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Paste API key (sk-...)"
+msgstr "Cole a chave de API (sk-...)"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Save & Start"
+msgstr "Salvar e começar"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Paste an API key first"
+msgstr "Cole uma chave de API primeiro"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Paste OpenAI API key (sk-...)"
+msgstr "Cole a chave de API da OpenAI (sk-...)"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Paste OpenRouter API key"
+msgstr "Cole a chave de API do OpenRouter"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Listening… (Ctrl+Space to send)"
+msgstr "Ouvindo… (Ctrl+Espaço para enviar)"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Send"
+msgstr "Enviar"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Cancel"
+msgstr "Cancelar"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Ask anything or run a PC task…"
+msgstr "Pergunte ou peça uma tarefa…"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Attach a screenshot"
+msgstr "Anexar uma captura de tela"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Dictate one message"
+msgstr "Ditar uma mensagem"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Send message"
+msgstr "Enviar mensagem"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Handsfree"
+msgstr "Mãos livres"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Desktop control"
+msgstr "Controle do PC"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Interrupt"
+msgstr "Interromper"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Desktop control on"
+msgstr "Controle do PC ligado"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Aye can view the screen and use the mouse and keyboard. It asks before risky steps. Ctrl+Shift+Esc stops it."
+msgstr "O Aye pode ver a tela e usar o mouse e o teclado. Ele pergunta antes de passos arriscados. Ctrl+Shift+Esc interrompe."
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Aye can view the screen and use the mouse and keyboard. You approve each action or the whole task."
+msgstr "O Aye pode ver a tela e usar o mouse e o teclado. Você aprova cada ação ou a tarefa inteira."
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "End handsfree"
+msgstr "Encerrar mãos livres"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "End voice conversation"
+msgstr "Encerrar a conversa por voz"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Type yes or no…"
+msgstr "Digite sim ou não…"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Hearing you…"
+msgstr "Ouvindo você…"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Listening… Ctrl+Space to send"
+msgstr "Ouvindo… Ctrl+Espaço para enviar"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Listening… pause to send"
+msgstr "Ouvindo… faça uma pausa para enviar"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Offline"
+msgstr "Desconectado"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Starting…"
+msgstr "Iniciando…"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Voice on"
+msgstr "Voz ligada"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Screenshot attached"
+msgstr "Captura de tela anexada"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Blocked by safety policy"
+msgstr "Bloqueado pela política de segurança"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Your turn"
+msgstr "Sua vez"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Allow for this task"
+msgstr "Permitir nesta tarefa"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Allow once"
+msgstr "Permitir uma vez"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Approve"
+msgstr "Aprovar"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+#: gnome-extension/lib/ui/desktopOverlay.js
+msgid "Continue"
+msgstr "Continuar"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Deny"
+msgstr "Negar"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Dismiss"
+msgstr "Dispensar"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "I can’t do this"
+msgstr "Não consigo fazer isso"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Backend service is not running."
+msgstr "O serviço do Aye não está em execução."
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Start Backend"
+msgstr "Iniciar serviço"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Press Ctrl+Space to speak, or type below."
+msgstr "Pressione Ctrl+Espaço para falar ou digite abaixo."
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Thinking"
+msgstr "Pensando"
+
+#: gnome-extension/lib/ui/assistantWidget.js
+msgid "Transcribing"
+msgstr "Transcrevendo"
+
+#: gnome-extension/lib/ui/assistantWidget.js gnome-extension/prefs.js
+msgid "Failed"
+msgstr "Falhou"
+
+#: gnome-extension/lib/ui/desktopOverlay.js
+msgid "Paused because you moved the mouse"
+msgstr "Em pausa porque você mexeu no mouse"
+
+#: gnome-extension/lib/ui/desktopOverlay.js
+msgid "Aye is not looking at the screen. Press Ctrl+Space when you are done."
+msgstr "O Aye não está olhando a tela. Pressione Ctrl+Espaço quando terminar."
+
+#: gnome-extension/lib/ui/markdownView.js
+msgid "code"
+msgstr "código"
+
+#: gnome-extension/lib/ui/markdownView.js
+msgid "command"
+msgstr "comando"
+
+#: gnome-extension/lib/ui/markdownView.js
+msgid "Copy code"
+msgstr "Copiar código"
+
+#: gnome-extension/lib/ui/markdownView.js
+msgid "Copy command"
+msgstr "Copiar comando"
+
+#: gnome-extension/lib/ui/markdownView.js
+msgid "Code copied"
+msgstr "Código copiado"
+
+#: gnome-extension/lib/ui/markdownView.js
+msgid "Command copied"
+msgstr "Comando copiado"
+
+#: gnome-extension/lib/ui/markdownView.js
+msgid "Explain"
+msgstr "Explicar"
+
+#: gnome-extension/lib/ui/markdownView.js
+msgid "Explaining"
+msgstr "Explicando"
+
+#: gnome-extension/lib/ui/markdownView.js
+msgid "Approval"
+msgstr "Aprovação"
+
+#: gnome-extension/lib/ui/markdownView.js
+msgid "Run"
+msgstr "Executar"
+
+#: gnome-extension/lib/ui/panelIndicator.js
+msgid "Controlling your PC"
+msgstr "Controlando o PC"
+
+#: gnome-extension/lib/ui/panelIndicator.js
+msgid "Paused"
+msgstr "Em pausa"
+
+#: gnome-extension/lib/ui/panelIndicator.js
+msgid "Waiting for you"
+msgstr "Esperando você"
+
+#: gnome-extension/lib/ui/panelIndicator.js
+msgid "desktop access on"
+msgstr "acesso à área de trabalho ligado"
+
+#: gnome-extension/lib/ui/panelIndicator.js
+msgid "voice on"
+msgstr "voz ligada"
+
+#: gnome-extension/prefs.js
+msgid "Text chat only. Sign in from a terminal with “agy login”."
+msgstr "Só conversa por texto. Entre pelo terminal com “agy login”."
+
+#: gnome-extension/prefs.js
+msgid "Sign in from a terminal with “claude auth login”."
+msgstr "Entre pelo terminal com “claude auth login”."
+
+#: gnome-extension/prefs.js
+msgid "Text chat only. Connect it in OpenCode with “/connect”."
+msgstr "Só conversa por texto. Conecte pelo OpenCode com “/connect”."
+
+#: gnome-extension/prefs.js
+msgid "Sign in from a terminal with “codex login”."
+msgstr "Entre pelo terminal com “codex login”."
+
+#: gnome-extension/prefs.js
+msgid "Uses a Google AI Studio API key."
+msgstr "Usa uma chave de API do Google AI Studio."
+
+#: gnome-extension/prefs.js
+msgid "Ollama (Local)"
+msgstr "Ollama (local)"
+
+#: gnome-extension/prefs.js
+msgid "Runs on this computer."
+msgstr "Roda neste computador."
+
+#: gnome-extension/prefs.js
+msgid "LM Studio (Local)"
+msgstr "LM Studio (local)"
+
+#: gnome-extension/prefs.js
+msgid "Custom OpenAI-Compatible"
+msgstr "Outro compatível com OpenAI"
+
+#: gnome-extension/prefs.js
+msgid "Automatic"
+msgstr "Automático"
+
+#: gnome-extension/prefs.js
+msgid "Other…"
+msgstr "Outro…"
+
+#: gnome-extension/prefs.js
+msgid "Fast (recommended)"
+msgstr "Rápido (recomendado)"
+
+#: gnome-extension/prefs.js
+msgid "Auto-detect"
+msgstr "Detectar automaticamente"
+
+#: gnome-extension/prefs.js
+msgid "English"
+msgstr "Inglês"
+
+#: gnome-extension/prefs.js
+msgid "Portuguese"
+msgstr "Português"
+
+#: gnome-extension/prefs.js
+msgid "Spanish"
+msgstr "Espanhol"
+
+#: gnome-extension/prefs.js
+msgid "French"
+msgstr "Francês"
+
+#: gnome-extension/prefs.js
+msgid "German"
+msgstr "Alemão"
+
+#: gnome-extension/prefs.js
+msgid "Always ask before running"
+msgstr "Sempre perguntar antes de executar"
+
+#: gnome-extension/prefs.js
+msgid "Auto-run read-only commands"
+msgstr "Executar comandos de leitura sem perguntar"
+
+#: gnome-extension/prefs.js
+msgid "Automatic, confirm risky actions"
+msgstr "Automático, confirmar ações arriscadas"
+
+#: gnome-extension/prefs.js
+msgid "Automatic (Default)"
+msgstr "Automático (padrão)"
+
+#: gnome-extension/prefs.js
+msgid "Interface language"
+msgstr "Idioma da interface"
+
+#: gnome-extension/prefs.js
+msgid "Speech and replies have their own language."
+msgstr "A fala e as respostas têm idioma próprio."
+
+#: gnome-extension/prefs.js
+msgid "AI Provider"
+msgstr "Provedor de IA"
+
+#: gnome-extension/prefs.js
+msgid "Provider"
+msgstr "Provedor"
+
+#: gnome-extension/prefs.js
+msgid "Base URL"
+msgstr "URL base"
+
+#: gnome-extension/prefs.js
+msgid "API Key"
+msgstr "Chave de API"
+
+#: gnome-extension/prefs.js
+msgid "Model"
+msgstr "Modelo"
+
+#: gnome-extension/prefs.js
+msgid "Model name"
+msgstr "Nome do modelo"
+
+#: gnome-extension/prefs.js
+msgid "Connection"
+msgstr "Conexão"
+
+#: gnome-extension/prefs.js
+msgid "Connecting to local backend…"
+msgstr "Conectando ao serviço local…"
+
+#: gnome-extension/prefs.js
+msgid "Test"
+msgstr "Testar"
+
+#: gnome-extension/prefs.js
+msgid "Save"
+msgstr "Salvar"
+
+#: gnome-extension/prefs.js
+msgid "Not saved yet"
+msgstr "Ainda não salvo"
+
+#: gnome-extension/prefs.js
+msgid "Loading models…"
+msgstr "Carregando modelos…"
+
+#: gnome-extension/prefs.js
+msgid "Testing connection…"
+msgstr "Testando a conexão…"
+
+#: gnome-extension/prefs.js
+msgid "Saving…"
+msgstr "Salvando…"
+
+#: gnome-extension/prefs.js
+msgid "Voice"
+msgstr "Voz"
+
+#: gnome-extension/prefs.js
+msgid "Handsfree voice"
+msgstr "Voz em mãos livres"
+
+#: gnome-extension/prefs.js
+msgid "Live modes send microphone audio to the selected provider and require API access."
+msgstr "Os modos ao vivo enviam o áudio do microfone ao provedor escolhido e exigem acesso à API."
+
+#: gnome-extension/prefs.js
+msgid "Local speech"
+msgstr "Fala local"
+
+#: gnome-extension/prefs.js
+msgid "Microphone"
+msgstr "Microfone"
+
+#: gnome-extension/prefs.js
+msgid "Speech Recognition"
+msgstr "Reconhecimento de fala"
+
+#: gnome-extension/prefs.js
+msgid "Fast covers 25 European languages. Others use Whisper small."
+msgstr "O rápido cobre 25 idiomas europeus. Os outros usam o Whisper small."
+
+#: gnome-extension/prefs.js
+msgid "Speech language"
+msgstr "Idioma da fala"
+
+#: gnome-extension/prefs.js
+msgid "Reply Voice"
+msgstr "Voz das respostas"
+
+#: gnome-extension/prefs.js
+msgid "Listen"
+msgstr "Ouvir"
+
+#: gnome-extension/prefs.js
+msgid "Auto-send after silence"
+msgstr "Enviar após o silêncio"
+
+#: gnome-extension/prefs.js
+msgid "Microphone Test"
+msgstr "Teste do microfone"
+
+#: gnome-extension/prefs.js
+msgid "Test Mic"
+msgstr "Testar"
+
+#: gnome-extension/prefs.js
+msgid "Safety"
+msgstr "Segurança"
+
+#: gnome-extension/prefs.js
+msgid "Command Approval"
+msgstr "Aprovação de comandos"
+
+#: gnome-extension/prefs.js
+msgid "Blocked commands never run. Requests made by voice are confirmed by voice."
+msgstr "Comandos bloqueados nunca são executados. Pedidos feitos por voz são confirmados por voz."
+
+#: gnome-extension/prefs.js
+msgid "Desktop and Service"
+msgstr "Área de trabalho e serviço"
+
+#: gnome-extension/prefs.js
+msgid "Global Shortcut (Ctrl+Space)"
+msgstr "Atalho global (Ctrl+Espaço)"
+
+#: gnome-extension/prefs.js
+msgid "Open Aye and start listening from anywhere."
+msgstr "Abre o Aye e começa a ouvir de qualquer lugar."
+
+#: gnome-extension/prefs.js
+msgid "Emergency stop: Ctrl+Shift+Esc"
+msgstr "Parada de emergência: Ctrl+Shift+Esc"
+
+#: gnome-extension/prefs.js
+msgid "Ends voice, cancels the task, and turns off desktop access. Always available while the extension is enabled."
+msgstr "Encerra a voz, cancela a tarefa e desliga o acesso à área de trabalho. Funciona sempre que a extensão está ativada."
+
+#: gnome-extension/prefs.js
+msgid "Sound Feedback"
+msgstr "Sons de aviso"
+
+#: gnome-extension/prefs.js
+msgid "Backend Service"
+msgstr "Serviço do Aye"
+
+#: gnome-extension/prefs.js
+msgid "Checking…"
+msgstr "Verificando…"
+
+#: gnome-extension/prefs.js
+msgid "Restart"
+msgstr "Reiniciar"
+
+#: gnome-extension/prefs.js
+msgid "Restarting…"
+msgstr "Reiniciando…"
+
+#: gnome-extension/prefs.js
+msgid "Running"
+msgstr "Em execução"
+
+#: gnome-extension/prefs.js
+msgid "Stopped"
+msgstr "Parado"
+
+#: gnome-extension/prefs.js
+msgid "Setup not finished"
+msgstr "Configuração não concluída"
+
+#: gnome-extension/prefs.js
+msgid "Using {provider}"
+msgstr "Usando {provider}"
+
+#: gnome-extension/prefs.js
+msgid "Using {provider} · API key saved"
+msgstr "Usando {provider} · chave de API salva"
+
+#: gnome-extension/prefs.js
+msgid "Connecting to backend…"
+msgstr "Conectando ao serviço…"
+
+#: gnome-extension/prefs.js
+msgid "Connected"
+msgstr "Conectado"
+
+#: gnome-extension/prefs.js
+msgid "Request failed"
+msgstr "O pedido falhou"
+
+#: src/aye/accounts.py
+msgid "ChatGPT sign-in and isolated tools available locally (cloud access not tested)."
+msgstr "Login do ChatGPT e ferramentas isoladas disponíveis neste computador (o acesso à nuvem não foi testado)."
+
+#: src/aye/accounts.py
+msgid "Codex account request failed."
+msgstr "O pedido à conta do Codex falhou."
+
+#: src/aye/accounts.py
+msgid "Codex account request timed out."
+msgstr "O pedido à conta do Codex demorou demais."
+
+#: src/aye/accounts.py
+msgid "Codex account turn did not complete."
+msgstr "A conta do Codex não concluiu a resposta."
+
+#: src/aye/accounts.py
+msgid "Codex app-server disconnected."
+msgstr "O app-server do Codex se desconectou."
+
+#: src/aye/accounts.py
+msgid "Codex app-server protocol failed."
+msgstr "Houve uma falha no protocolo do app-server do Codex."
+
+#: src/aye/accounts.py
+msgid "Codex app-server rejected the request."
+msgstr "O app-server do Codex recusou o pedido."
+
+#: src/aye/accounts.py
+msgid "Codex must support isolated dynamic tools; update the Codex CLI."
+msgstr "O Codex precisa ter suporte a ferramentas dinâmicas isoladas. Atualize a CLI do Codex."
+
+#: src/aye/accounts.py
+msgid "Could not load models. Run `codex login`."
+msgstr "Não foi possível carregar os modelos. Execute `codex login`."
+
+#: src/aye/accounts.py
+msgid "Install the Codex CLI and run `codex login`."
+msgstr "Instale a CLI do Codex e execute `codex login`."
+
+#: src/aye/accounts.py
+msgid "Install the Codex CLI and sign in to ChatGPT first."
+msgstr "Instale a CLI do Codex e entre no ChatGPT primeiro."
+
+#: src/aye/accounts.py
+msgid "Invalid Codex app-server response."
+msgstr "Resposta inválida do app-server do Codex."
+
+#: src/aye/accounts.py
+msgid "Invalid Codex app-server result."
+msgstr "Resultado inválido do app-server do Codex."
+
+#: src/aye/accounts.py
+msgid "Sign in to ChatGPT with the Codex app or CLI first."
+msgstr "Entre no ChatGPT pelo app ou pela CLI do Codex primeiro."
+
+#: src/aye/accounts.py
+msgid "Unsupported signed-in account provider."
+msgstr "Provedor de conta sem suporte."
+
+#: src/aye/agent/loop.py
+msgid "Action requires user approval, which is unavailable in this mode."
+msgstr "A ação precisa da sua aprovação, que não está disponível neste modo."
+
+#: src/aye/agent/loop.py
+msgid "Allow this action? Read results are shared with your AI provider."
+msgstr "Permitir esta ação? O que for lido é compartilhado com o seu provedor de IA."
+
+#: src/aye/agent/loop.py
+#, python-brace-format
+msgid "Blocked by safety policy: {command}"
+msgstr "Bloqueado pela política de segurança: {command}"
+
+#: src/aye/agent/loop.py
+msgid "Check the target and current window. Allowing the task covers viewing, clicking and typing until this request ends."
+msgstr "Confira o alvo e a janela atual. Permitir a tarefa libera ver, clicar e digitar até este pedido terminar."
+
+#: src/aye/agent/loop.py
+msgid "Clicked"
+msgstr "Clicou"
+
+#: src/aye/agent/loop.py
+msgid "Declined by user."
+msgstr "Você negou esta ação."
+
+#: src/aye/agent/loop.py
+msgid "Done."
+msgstr "Pronto."
+
+#: src/aye/agent/loop.py
+msgid "Finish this step, then continue."
+msgstr "Conclua este passo e depois continue."
+
+#: src/aye/agent/loop.py
+msgid "List the open windows"
+msgstr "Listar as janelas abertas"
+
+#: src/aye/agent/loop.py
+msgid "Looked at the screen"
+msgstr "Olhou a tela"
+
+#: src/aye/agent/loop.py
+msgid "Opens an app, page or file on your desktop"
+msgstr "Abre um app, uma página ou um arquivo na sua área de trabalho"
+
+#: src/aye/agent/loop.py
+msgid "Pressed a control"
+msgstr "Acionou um controle"
+
+#: src/aye/agent/loop.py
+#, python-brace-format
+msgid "Pressed {names}"
+msgstr "Pressionou {names}"
+
+#: src/aye/agent/loop.py
+msgid "Reached maximum tool steps without a final answer."
+msgstr "O limite de passos acabou antes de uma resposta final."
+
+#: src/aye/agent/loop.py
+msgid "Read the window"
+msgstr "Leu a janela"
+
+#: src/aye/agent/loop.py
+msgid "Screen brightness"
+msgstr "Brilho da tela"
+
+#: src/aye/agent/loop.py
+msgid "Scrolled"
+msgstr "Rolou a página"
+
+#: src/aye/agent/loop.py
+msgid "Share the selected monitor with your AI provider"
+msgstr "Compartilhar o monitor escolhido com o seu provedor de IA"
+
+#: src/aye/agent/loop.py
+msgid "Take a screenshot"
+msgstr "Capturar a tela"
+
+#: src/aye/agent/loop.py
+#, python-brace-format
+msgid "Typed “{text}”"
+msgstr "Digitou “{text}”"
+
+#: src/aye/agent/loop.py
+msgid "Window: close"
+msgstr "Janela: fechar"
+
+#: src/aye/agent/loop.py
+msgid "Window: focus"
+msgstr "Janela: focar"
+
+#: src/aye/agent/loop.py
+msgid "Window: left half"
+msgstr "Janela: metade esquerda"
+
+#: src/aye/agent/loop.py
+msgid "Window: maximize"
+msgstr "Janela: maximizar"
+
+#: src/aye/agent/loop.py
+msgid "Window: minimize"
+msgstr "Janela: minimizar"
+
+#: src/aye/agent/loop.py
+msgid "Window: restore"
+msgstr "Janela: restaurar"
+
+#: src/aye/agent/loop.py
+msgid "Window: right half"
+msgstr "Janela: metade direita"
+
+#: src/aye/agent/loop.py
+msgid "Window: workspace"
+msgstr "Janela: espaço de trabalho"
+
+#: src/aye/agent/loop.py src/aye/desktop_server.py
+#, python-brace-format
+msgid "Working directory: {path}"
+msgstr "Pasta de trabalho: {path}"
+
+#: src/aye/agent/loop.py
+#, python-brace-format
+msgid "Writes {count} characters to {path}"
+msgstr "Grava {count} caracteres em {path}"
+
+#: src/aye/agent/loop.py
+#, python-brace-format
+msgid "{action} ({step})"
+msgstr "{action} ({step})"
+
+#: src/aye/agent/loop.py
+#, python-brace-format
+msgid "{step} in the active window"
+msgstr "{step} na janela ativa"
+
+#: src/aye/audio_input.py
+#, python-brace-format
+msgid "Could not list audio input devices: {error}"
+msgstr "Não foi possível listar os dispositivos de entrada de áudio: {error}"
+
+#: src/aye/audio_input.py
+#, python-brace-format
+msgid "Could not open a microphone input stream. Check GNOME Settings > Sound > Input and select a microphone, then try again. Details: {detail}"
+msgstr "Não foi possível abrir o microfone. Em Configurações > Som > Entrada, no GNOME, escolha um microfone e tente de novo. Detalhes: {detail}"
+
+#: src/aye/audio_input.py
+#, python-brace-format
+msgid "Could not open the microphone “{device}”. Choose another input device in Aye Preferences. Details: {detail}"
+msgstr "Não foi possível abrir o microfone “{device}”. Escolha outro dispositivo de entrada nas Preferências do Aye. Detalhes: {detail}"
+
+#: src/aye/audio_input.py
+#, python-brace-format
+msgid "Microphone input is too quiet (RMS {rms:.5f} < {min_rms}). Speak during the test, choose another input device, or lower voice.min_rms."
+msgstr "O som do microfone está baixo demais (RMS {rms:.5f} < {min_rms}). Fale durante o teste, escolha outro dispositivo de entrada ou reduza voice.min_rms."
+
+#: src/aye/audio_input.py
+msgid "Microphone opened, but no audio frames were captured."
+msgstr "O microfone abriu, mas nenhum áudio foi captado."
+
+#: src/aye/audio_test.py
+msgid "Audio input test is already running."
+msgstr "O teste do microfone já está em andamento."
+
+#: src/aye/commands.py
+#, python-brace-format
+msgid "Failed to execute command: {error}"
+msgstr "Não foi possível executar o comando: {error}"
+
+#: src/aye/commands.py
+#, python-brace-format
+msgid "Working directory not found: {path}"
+msgstr "Pasta de trabalho não encontrada: {path}"
+
+#: src/aye/config.py
+#, python-brace-format
+msgid "Failed to parse {path}: {error}"
+msgstr "Não foi possível ler {path}: {error}"
+
+#: src/aye/config.py
+#, python-brace-format
+msgid "Invalid configuration in {path}: {error}"
+msgstr "Configuração inválida em {path}: {error}"
+
+#: src/aye/desktop_control.py
+msgid "Desktop control is closed; explicitly enable a new session."
+msgstr "O controle do PC está desligado. Ligue de novo para continuar."
+
+#: src/aye/desktop_control.py
+#, python-brace-format
+msgid "Desktop control stopped: {error}"
+msgstr "O controle do PC parou: {error}"
+
+#: src/aye/desktop_portal.py
+msgid "Captured PNG exceeds 32 MiB"
+msgstr "A captura passou de 32 MiB"
+
+#: src/aye/desktop_portal.py
+msgid "Desktop portal is disconnected or permission was revoked"
+msgstr "O portal da área de trabalho se desconectou ou a permissão foi retirada"
+
+#: src/aye/desktop_portal.py
+msgid "Desktop portal permission denied/cancelled"
+msgstr "A permissão do portal da área de trabalho foi negada ou cancelada"
+
+#: src/aye/desktop_portal.py
+msgid "Desktop portal session is closed"
+msgstr "A sessão do portal da área de trabalho está fechada"
+
+#: src/aye/desktop_portal.py
+msgid "Desktop portal session was revoked"
+msgstr "A sessão do portal da área de trabalho foi revogada"
+
+#: src/aye/desktop_portal.py
+msgid "Install GStreamer tools and PipeWire, video conversion, PNG plugins"
+msgstr "Instale as ferramentas do GStreamer e os plugins de PipeWire, conversão de vídeo e PNG"
+
+#: src/aye/desktop_portal.py
+#, python-brace-format
+msgid "Missing GStreamer plugin: {plugin}"
+msgstr "Falta o plugin do GStreamer: {plugin}"
+
+#: src/aye/desktop_portal.py
+msgid "PipeWire frame capture failed; check GStreamer plugins"
+msgstr "A captura pelo PipeWire falhou. Confira os plugins do GStreamer"
+
+#: src/aye/desktop_portal.py
+msgid "PipeWire returned an incomplete PNG"
+msgstr "O PipeWire devolveu um PNG incompleto"
+
+#: src/aye/desktop_portal.py
+msgid "Portal did not grant both keyboard and pointer access"
+msgstr "O portal não liberou o teclado e o mouse juntos"
+
+#: src/aye/desktop_portal.py
+msgid "Portal did not identify the selected source as a monitor"
+msgstr "O portal não reconheceu a fonte escolhida como um monitor"
+
+#: src/aye/desktop_portal.py
+msgid "Portal did not provide usable monitor coordinate dimensions"
+msgstr "O portal não informou dimensões válidas do monitor"
+
+#: src/aye/desktop_portal.py
+msgid "Portal returned an unexpected request handle"
+msgstr "O portal devolveu um identificador de pedido inesperado"
+
+#: src/aye/desktop_portal.py
+msgid "Portal returned an unexpected session handle"
+msgstr "O portal devolveu um identificador de sessão inesperado"
+
+#: src/aye/desktop_portal.py
+#, python-brace-format
+msgid "Portal {member} failed"
+msgstr "Falha no portal: {member}"
+
+#: src/aye/desktop_portal.py
+msgid "Select exactly one monitor"
+msgstr "Escolha exatamente um monitor"
+
+#: src/aye/desktop_server.py
+msgid "Blocked by safety policy."
+msgstr "Bloqueado pela política de segurança."
+
+#: src/aye/desktop_server.py
+msgid "Busy — wait or cancel the current request."
+msgstr "Ocupado. Espere ou cancele o pedido atual."
+
+#: src/aye/desktop_server.py
+msgid "Configure an AI provider or start local Ollama first."
+msgstr "Configure um provedor de IA ou inicie o Ollama local primeiro."
+
+#: src/aye/desktop_server.py
+msgid "Connecting to live voice…"
+msgstr "Conectando à voz ao vivo…"
+
+#: src/aye/desktop_server.py
+#, python-brace-format
+msgid "Could not play this voice: {error}"
+msgstr "Não foi possível tocar esta voz: {error}"
+
+#: src/aye/desktop_server.py
+msgid "Desktop control needs supports_vision = true in config.toml."
+msgstr "O controle do PC precisa de supports_vision = true no config.toml."
+
+#: src/aye/desktop_server.py
+msgid "Empty prompt."
+msgstr "Mensagem vazia."
+
+#: src/aye/desktop_server.py
+msgid "Enable vision or install Tesseract to read screenshots."
+msgstr "Ative a visão ou instale o Tesseract para ler capturas de tela."
+
+#: src/aye/desktop_server.py
+#, python-brace-format
+msgid "Exited {code}"
+msgstr "Terminou com o código {code}"
+
+#: src/aye/desktop_server.py
+msgid "Finish the conversation first."
+msgstr "Termine a conversa primeiro."
+
+#: src/aye/desktop_server.py
+msgid "Hi! I am your assistant. Tomorrow will be sunny, with a high of twenty-eight degrees."
+msgstr "Oi! Eu sou o seu assistente. Amanhã vai fazer sol, com máxima de vinte e oito graus."
+
+#: src/aye/desktop_server.py
+#, python-brace-format
+msgid "Internal error: {error}"
+msgstr "Erro interno: {error}"
+
+#: src/aye/desktop_server.py
+msgid "Invalid command payload."
+msgstr "Comando inválido."
+
+#: src/aye/desktop_server.py
+msgid "Invalid provider settings."
+msgstr "Configuração de provedor inválida."
+
+#: src/aye/desktop_server.py
+#, python-brace-format
+msgid "Invalid settings: {error}"
+msgstr "Configuração inválida: {error}"
+
+#: src/aye/desktop_server.py
+msgid "Listening. Say yes or no."
+msgstr "Ouvindo. Diga sim ou não."
+
+#: src/aye/desktop_server.py
+msgid "Listening..."
+msgstr "Ouvindo..."
+
+#: src/aye/desktop_server.py
+#, python-brace-format
+msgid "Live voice failed. {error}"
+msgstr "A voz ao vivo falhou. {error}"
+
+#: src/aye/desktop_server.py
+msgid "Preparing the voice…"
+msgstr "Preparando a voz…"
+
+#: src/aye/desktop_server.py
+msgid "Press Ctrl+Space to answer by voice."
+msgstr "Pressione Ctrl+Espaço para responder por voz."
+
+#: src/aye/desktop_server.py
+msgid "Press Ctrl+Space when you are done."
+msgstr "Pressione Ctrl+Espaço quando terminar."
+
+#: src/aye/desktop_server.py
+msgid "Running..."
+msgstr "Executando..."
+
+#: src/aye/desktop_server.py
+#, python-brace-format
+msgid "Set {variable} in the backend environment for live voice."
+msgstr "Defina {variable} no ambiente do serviço para usar a voz ao vivo."
+
+#: src/aye/desktop_server.py src/aye/speech.py
+msgid "Spoken replies need paplay or aplay."
+msgstr "As respostas faladas precisam do paplay ou do aplay."
+
+#: src/aye/desktop_server.py
+msgid "That was not a clear yes or no. Nothing was done yet."
+msgstr "Não ficou claro se é sim ou não. Nada foi feito ainda."
+
+#: src/aye/desktop_server.py
+msgid "The desktop server must listen on loopback."
+msgstr "O servidor só pode escutar no endereço local (loopback)."
+
+#: src/aye/desktop_server.py
+msgid "Thinking..."
+msgstr "Pensando..."
+
+#: src/aye/desktop_server.py
+msgid "Transcribing..."
+msgstr "Transcrevendo..."
+
+#: src/aye/desktop_server.py
+#, python-brace-format
+msgid "{provider} works for text chat only. Choose another provider in Settings for desktop control."
+msgstr "{provider} só funciona para conversa por texto. Escolha outro provedor nas Configurações para o controle do PC."
+
+#: src/aye/live_voice.py
+#, python-brace-format
+msgid "Live voice provider error: {error}"
+msgstr "Erro do provedor de voz ao vivo: {error}"
+
+#: src/aye/live_voice.py
+msgid "Live voice provider sent an incomplete PCM sample"
+msgstr "O provedor de voz ao vivo enviou um áudio PCM incompleto"
+
+#: src/aye/llm.py
+#, python-brace-format
+msgid "API error: {error}"
+msgstr "Erro da API: {error}"
+
+#: src/aye/llm.py src/aye/providers.py
+msgid "Authentication failed — check your API key."
+msgstr "A autenticação falhou. Confira a sua chave de API."
+
+#: src/aye/llm.py
+#, python-brace-format
+msgid "Could not connect to {url}: {error}"
+msgstr "Não foi possível conectar a {url}: {error}"
+
+#: src/aye/llm.py
+msgid "Expected an object for tool arguments."
+msgstr "Os argumentos da ferramenta deviam ser um objeto."
+
+#: src/aye/llm.py
+msgid "Invalid tool arguments."
+msgstr "Argumentos de ferramenta inválidos."
+
+#: src/aye/llm.py
+msgid "LLM returned an empty response."
+msgstr "O modelo devolveu uma resposta vazia."
+
+#: src/aye/llm.py
+msgid "LLM returned an incomplete tool call."
+msgstr "O modelo devolveu uma chamada de ferramenta incompleta."
+
+#: src/aye/llm.py
+msgid "LLM returned no choices."
+msgstr "O modelo não devolveu nenhuma resposta."
+
+#: src/aye/llm.py
+#, python-brace-format
+msgid "No API key configured for {provider}. Set {variable} or paste your key in Settings."
+msgstr "Nenhuma chave de API configurada para {provider}. Defina {variable} ou cole a chave nas Configurações."
+
+#: src/aye/llm.py
+msgid "No base URL configured for custom provider."
+msgstr "Nenhuma URL base configurada para o provedor personalizado."
+
+#: src/aye/llm.py
+msgid "Rate limited by provider — try again shortly."
+msgstr "O provedor limitou os pedidos. Tente de novo daqui a pouco."
+
+#: src/aye/llm.py
+msgid "This took too many steps, so Aye stopped. Ask it to continue."
+msgstr "Foram passos demais, então o Aye parou. Peça para ele continuar."
+
+#: src/aye/models.py
+msgid "Add a base URL, then save to load models."
+msgstr "Informe uma URL base e salve para carregar os modelos."
+
+#: src/aye/models.py
+msgid "Add an API key to load models."
+msgstr "Informe uma chave de API para carregar os modelos."
+
+#: src/aye/models.py
+#, python-brace-format
+msgid "Could not load models from {name}."
+msgstr "Não foi possível carregar os modelos de {name}."
+
+#: src/aye/models.py
+msgid "The API key was rejected."
+msgstr "A chave de API foi recusada."
+
+#: src/aye/preferences.py
+msgid "Say which note to remove."
+msgstr "Diga qual nota remover."
+
+#: src/aye/preferences.py
+#, python-brace-format
+msgid "The notes are full. Remove some from {path} first."
+msgstr "As notas estão cheias. Remova algumas de {path} primeiro."
+
+#: src/aye/preferences.py
+#, python-brace-format
+msgid "Write one note of up to {count} characters."
+msgstr "Escreva uma nota de até {count} caracteres."
+
+#: src/aye/providers.py
+msgid "Base URL is required for custom providers."
+msgstr "Provedores personalizados precisam de uma URL base."
+
+#: src/aye/providers.py
+#, python-brace-format
+msgid "Connected to {provider} ({model})."
+msgstr "Conectado a {provider} ({model})."
+
+#: src/aye/providers.py
+#, python-brace-format
+msgid "Connection error: {error}"
+msgstr "Erro de conexão: {error}"
+
+#: src/aye/providers.py
+#, python-brace-format
+msgid "Could not reach {url}."
+msgstr "Não foi possível acessar {url}."
+
+#: src/aye/providers.py
+#, python-brace-format
+msgid "No API key configured (set {variable} or paste one in Settings)."
+msgstr "Nenhuma chave de API configurada. Defina {variable} ou cole uma nas Configurações."
+
+#: src/aye/providers.py
+#, python-brace-format
+msgid "Provider returned HTTP {code}."
+msgstr "O provedor respondeu com HTTP {code}."
+
+#: src/aye/providers.py
+#, python-brace-format
+msgid "Timed out connecting to {url}."
+msgstr "A conexão com {url} demorou demais."
+
+#: src/aye/recorder.py
+#, python-brace-format
+msgid "Audio too quiet (RMS {rms:.5f}). Speak louder or choose another mic in Settings."
+msgstr "Áudio baixo demais (RMS {rms:.5f}). Fale mais alto ou escolha outro microfone nas Configurações."
+
+#: src/aye/recorder.py
+#, python-brace-format
+msgid "Could not open audio input stream: {error}"
+msgstr "Não foi possível abrir a entrada de áudio: {error}"
+
+#: src/aye/recorder.py
+msgid "No active recording session to stop."
+msgstr "Não há gravação em andamento."
+
+#: src/aye/recorder.py
+msgid "No audio was captured. Try again."
+msgstr "Nenhum áudio foi captado. Tente de novo."
+
+#: src/aye/recorder.py
+msgid "Recording session already active."
+msgstr "Já há uma gravação em andamento."
+
+#: src/aye/recorder.py
+msgid "That was too short. Try again."
+msgstr "Foi curto demais. Tente de novo."
+
+#: src/aye/reminders.py
+msgid "No download is running in the Downloads folder."
+msgstr "Não há download em andamento na pasta Downloads."
+
+#: src/aye/reminders.py
+msgid "No program called {name!r} is running."
+msgstr "Nenhum programa chamado {name!r} está em execução."
+
+#: src/aye/reminders.py
+msgid "There are too many reminders. Cancel some first."
+msgstr "Há lembretes demais. Cancele alguns primeiro."
+
+#: src/aye/reminders.py
+#, python-brace-format
+msgid "{time} is in the past."
+msgstr "{time} já passou."
+
+#: src/aye/screen_capture_portal.py
+#, python-brace-format
+msgid "Could not copy portal screenshot: {error}"
+msgstr "Não foi possível copiar a captura do portal: {error}"
+
+#: src/aye/screen_capture_portal.py
+msgid "Could not create temp directory for screenshot."
+msgstr "Não foi possível criar uma pasta temporária para a captura."
+
+#: src/aye/screen_capture_portal.py
+#, python-brace-format
+msgid "Invalid portal URI path: {error}"
+msgstr "Caminho inválido recebido do portal: {error}"
+
+#: src/aye/screen_capture_portal.py
+msgid "Portal did not return a request handle."
+msgstr "O portal não devolveu um identificador de pedido."
+
+#: src/aye/screen_capture_portal.py
+msgid "Portal response did not contain a file URI."
+msgstr "A resposta do portal não trouxe um arquivo."
+
+#: src/aye/screen_capture_portal.py
+#, python-brace-format
+msgid "Portal returned non-file URI: {uri}"
+msgstr "O portal devolveu um endereço que não é um arquivo: {uri}"
+
+#: src/aye/screen_capture_portal.py
+msgid "Portal screenshot copy is empty or missing."
+msgstr "A cópia da captura está vazia ou não existe."
+
+#: src/aye/screen_capture_portal.py
+msgid "Portal screenshot file is empty or missing."
+msgstr "O arquivo da captura está vazio ou não existe."
+
+#: src/aye/screen_capture_portal.py
+#, python-brace-format
+msgid "Portal screenshot request failed with response code {code}."
+msgstr "O pedido de captura ao portal falhou com o código {code}."
+
+#: src/aye/screen_capture_portal.py
+msgid "Screen capture was cancelled."
+msgstr "A captura de tela foi cancelada."
+
+#: src/aye/screen_capture_portal.py
+#, python-brace-format
+msgid "XDG Desktop Portal Screenshot call failed: {error}"
+msgstr "A chamada de captura ao XDG Desktop Portal falhou: {error}"
+
+#: src/aye/screen_capture_portal.py
+#, python-brace-format
+msgid "XDG Desktop Portal screenshot timed out after {seconds}s."
+msgstr "O XDG Desktop Portal não respondeu à captura em {seconds}s."
+
+#: src/aye/screen_capture_portal.py
+msgid "dbus-next is required for portal screenshots."
+msgstr "As capturas pelo portal precisam do dbus-next."
+
+#: src/aye/screen_context.py
+msgid "Install tesseract for OCR fallback (sudo dnf install tesseract)."
+msgstr "Instale o tesseract para ler o texto da tela (sudo dnf install tesseract)."
+
+#: src/aye/screen_context.py
+msgid "OCR failed."
+msgstr "A leitura do texto da tela falhou."
+
+#: src/aye/screen_context.py
+#, python-brace-format
+msgid "OCR failed: {error}"
+msgstr "A leitura do texto da tela falhou: {error}"
+
+#: src/aye/screen_context.py
+msgid "OCR timed out."
+msgstr "A leitura do texto da tela demorou demais."
+
+#: src/aye/screen_context.py
+msgid "Screen capture failed."
+msgstr "A captura de tela falhou."
+
+#: src/aye/screen_context.py
+#, python-brace-format
+msgid "Screen capture failed: {error}"
+msgstr "A captura de tela falhou: {error}"
+
+#: src/aye/screen_context.py
+msgid "Screen capture timed out."
+msgstr "A captura de tela demorou demais."
+
+#: src/aye/screen_context.py
+msgid "Screen capture unavailable (requires XDG Desktop Portal or gnome-screenshot)."
+msgstr "Captura de tela indisponível (precisa do XDG Desktop Portal ou do gnome-screenshot)."
+
+#: src/aye/speech.py
+msgid "Could not load the voice. Check the connection and try again."
+msgstr "Não foi possível carregar a voz. Confira a conexão e tente de novo."
+
+#: src/aye/speech.py
+#, python-brace-format
+msgid "Could not run local speech output: {error}"
+msgstr "Não foi possível reproduzir a voz local: {error}"
+
+#: src/aye/speech.py
+#, python-brace-format
+msgid "Local speech command failed with exit code {code}."
+msgstr "O comando de voz local falhou com o código {code}."
+
+#: src/aye/stt.py
+msgid "Didn't catch any speech. Try again."
+msgstr "Não entendi nenhuma fala. Tente de novo."
+
+#: src/aye/subscriptions.py
+msgid "Bubblewrap could not isolate the Antigravity CLI."
+msgstr "O Bubblewrap não conseguiu isolar a CLI do Antigravity."
+
+#: src/aye/subscriptions.py
+msgid "Claude CLI closed before replying."
+msgstr "A CLI do Claude fechou antes de responder."
+
+#: src/aye/subscriptions.py
+msgid "Claude CLI failed to exchange messages."
+msgstr "Houve uma falha na troca de mensagens com a CLI do Claude."
+
+#: src/aye/subscriptions.py
+msgid "Claude attempted a tool Aye does not provide."
+msgstr "O Claude tentou usar uma ferramenta que o Aye não oferece."
+
+#: src/aye/subscriptions.py
+msgid "Claude did not complete the reply. Check your sign-in and usage limits in Claude Code."
+msgstr "O Claude não concluiu a resposta. Confira o login e os limites de uso no Claude Code."
+
+#: src/aye/subscriptions.py
+msgid "Claude request timed out."
+msgstr "O pedido ao Claude demorou demais."
+
+#: src/aye/subscriptions.py
+msgid "Connect your OpenCode Go subscription in OpenCode with `/connect`."
+msgstr "Conecte a sua assinatura do OpenCode Go no OpenCode com `/connect`."
+
+#: src/aye/subscriptions.py
+#, python-brace-format
+msgid "Could not check {provider} through its CLI. {hint}"
+msgstr "Não foi possível verificar {provider} pela CLI. {hint}"
+
+#: src/aye/subscriptions.py
+#, python-brace-format
+msgid "Could not load models. {hint}"
+msgstr "Não foi possível carregar os modelos. {hint}"
+
+#: src/aye/subscriptions.py
+msgid "Gemini CLI did not complete the chat turn."
+msgstr "A CLI do Gemini não concluiu a resposta."
+
+#: src/aye/subscriptions.py
+msgid "Gemini attempted a native tool call in chat mode."
+msgstr "O Gemini tentou usar uma ferramenta própria no modo de conversa."
+
+#: src/aye/subscriptions.py
+msgid "Install Bubblewrap to isolate Antigravity chat from local customizations."
+msgstr "Instale o Bubblewrap para isolar a conversa do Antigravity das personalizações locais."
+
+#: src/aye/subscriptions.py
+#, python-brace-format
+msgid "Install the `claude` CLI. {hint}"
+msgstr "Instale a CLI `claude`. {hint}"
+
+#: src/aye/subscriptions.py
+#, python-brace-format
+msgid "Install the `{cli}` CLI. {hint}"
+msgstr "Instale a CLI `{cli}`. {hint}"
+
+#: src/aye/subscriptions.py
+msgid "Invalid Claude model ID."
+msgstr "ID de modelo do Claude inválido."
+
+#: src/aye/subscriptions.py
+msgid "Invalid subscription model ID."
+msgstr "ID de modelo da assinatura inválido."
+
+#: src/aye/subscriptions.py
+msgid "OpenCode Go chat cannot verify tool isolation with system configuration."
+msgstr "A conversa do OpenCode Go não consegue confirmar o isolamento das ferramentas com a configuração do sistema."
+
+#: src/aye/subscriptions.py
+msgid "OpenCode Go chat requires OpenCode 1.x, version 1.17.15 or later."
+msgstr "A conversa do OpenCode Go precisa do OpenCode 1.x, versão 1.17.15 ou mais nova."
+
+#: src/aye/subscriptions.py
+msgid "OpenCode Go did not complete the chat turn. Check sign-in, model access, and Go quota in OpenCode."
+msgstr "O OpenCode Go não concluiu a resposta. Confira no OpenCode o login, o acesso ao modelo e a cota do Go."
+
+#: src/aye/subscriptions.py
+msgid "OpenCode Go models are visible. Cloud access and billing were not checked."
+msgstr "Os modelos do OpenCode Go estão visíveis. O acesso à nuvem e a cobrança não foram verificados."
+
+#: src/aye/subscriptions.py
+msgid "OpenCode Go rejected the saved API key. If it expired, create a new one in OpenCode Console, then add it in OpenCode with `/connect`."
+msgstr "O OpenCode Go recusou a chave de API salva. Se ela expirou, crie outra no OpenCode Console e adicione no OpenCode com `/connect`."
+
+#: src/aye/subscriptions.py
+msgid "OpenCode attempted a native tool call in chat mode."
+msgstr "O OpenCode tentou usar uma ferramenta própria no modo de conversa."
+
+#: src/aye/subscriptions.py
+msgid "Select a model from OpenCode Go (opencode-go/<model>)."
+msgstr "Escolha um modelo do OpenCode Go (opencode-go/<model>)."
+
+#: src/aye/subscriptions.py
+msgid "Sign in to a Claude subscription with `claude auth login`."
+msgstr "Entre em uma assinatura do Claude com `claude auth login`."
+
+#: src/aye/subscriptions.py
+msgid "Sign in with `agy login`."
+msgstr "Entre com `agy login`."
+
+#: src/aye/subscriptions.py
+msgid "Subscription chat accepts text content only."
+msgstr "A conversa pela assinatura só aceita texto."
+
+#: src/aye/subscriptions.py
+msgid "Subscription chat accepts text messages without tool calls."
+msgstr "A conversa pela assinatura só aceita mensagens de texto, sem chamadas de ferramentas."
+
+#: src/aye/subscriptions.py
+msgid "Subscription chat requires a user message at the end of the conversation."
+msgstr "A conversa pela assinatura precisa terminar com uma mensagem sua."
+
+#: src/aye/subscriptions.py
+msgid "Unsupported subscription provider."
+msgstr "Provedor de assinatura sem suporte."
+
+#: src/aye/subscriptions.py
+#, python-brace-format
+msgid "{provider} CLI exited unsuccessfully. {hint}"
+msgstr "A CLI do {provider} terminou com erro. {hint}"
+
+#: src/aye/subscriptions.py
+#, python-brace-format
+msgid "{provider} CLI failed to exchange chat messages."
+msgstr "Houve uma falha na troca de mensagens com a CLI do {provider}."
+
+#: src/aye/subscriptions.py
+#, python-brace-format
+msgid "{provider} CLI returned no complete text reply."
+msgstr "A CLI do {provider} não devolveu uma resposta completa em texto."
+
+#: src/aye/subscriptions.py
+#, python-brace-format
+msgid "{provider} CLI sign-in detected. Cloud access and billing were not checked."
+msgstr "Login na CLI do {provider} detectado. O acesso à nuvem e a cobrança não foram verificados."
+
+#: src/aye/subscriptions.py
+#, python-brace-format
+msgid "{provider} subscription request timed out."
+msgstr "O pedido à assinatura do {provider} demorou demais."
+
+#: src/aye/tools/clipboard.py
+msgid "(clipboard is empty)"
+msgstr "(a área de transferência está vazia)"
+
+#: src/aye/tools/clipboard.py
+msgid "Clipboard is empty or unavailable."
+msgstr "A área de transferência está vazia ou indisponível."
+
+#: src/aye/tools/clipboard.py
+#, python-brace-format
+msgid "Copied {count} chars to clipboard."
+msgstr "{count} caracteres copiados para a área de transferência."
+
+#: src/aye/tools/clipboard.py
+msgid "Copy to clipboard"
+msgstr "Copiar para a área de transferência"
+
+#: src/aye/tools/clipboard.py
+msgid "Could not copy the text."
+msgstr "Não foi possível copiar o texto."
+
+#: src/aye/tools/clipboard.py
+msgid "Install wl-clipboard (or xclip) to access the clipboard."
+msgstr "Instale o wl-clipboard (ou o xclip) para usar a área de transferência."
+
+#: src/aye/tools/clipboard.py
+msgid "Read clipboard"
+msgstr "Ler a área de transferência"
+
+#: src/aye/tools/filesystem.py
+msgid "(empty directory)"
+msgstr "(pasta vazia)"
+
+#: src/aye/tools/filesystem.py
+#, python-brace-format
+msgid "Add to {path}"
+msgstr "Acrescentar a {path}"
+
+#: src/aye/tools/filesystem.py
+#, python-brace-format
+msgid "Added to {path}"
+msgstr "Acrescentado a {path}"
+
+#: src/aye/tools/filesystem.py
+msgid "No path provided."
+msgstr "Nenhum caminho informado."
+
+#: src/aye/tools/filesystem.py
+#, python-brace-format
+msgid "Not found: {path}"
+msgstr "Não encontrado: {path}"
+
+#: src/aye/tools/filesystem.py
+#, python-brace-format
+msgid "Read {path}"
+msgstr "Ler {path}"
+
+#: src/aye/tools/filesystem.py
+#, python-brace-format
+msgid "Write {path}"
+msgstr "Gravar {path}"
+
+#: src/aye/tools/filesystem.py
+#, python-brace-format
+msgid "Wrote {count} characters to {path}"
+msgstr "{count} caracteres gravados em {path}"
+
+#: src/aye/tools/open_target.py
+#, python-brace-format
+msgid "Could not open {target}."
+msgstr "Não foi possível abrir {target}."
+
+#: src/aye/tools/open_target.py
+msgid "No installed app matches {name!r}."
+msgstr "Nenhum app instalado corresponde a {name!r}."
+
+#: src/aye/tools/open_target.py
+msgid "No target provided."
+msgstr "Nada foi indicado para abrir."
+
+#: src/aye/tools/open_target.py
+#, python-brace-format
+msgid "Open {target}"
+msgstr "Abrir {target}"
+
+#: src/aye/tools/open_target.py
+#, python-brace-format
+msgid "Opened Settings at {page}"
+msgstr "Configurações abertas em {page}"
+
+#: src/aye/tools/open_target.py
+#, python-brace-format
+msgid "Opened {target}"
+msgstr "{target} aberto"
+
+#: src/aye/tools/open_target.py
+#, python-brace-format
+msgid "Several apps match. Use one id: {options}"
+msgstr "Vários apps correspondem. Use um destes IDs: {options}"
+
+#: src/aye/tools/open_target.py
+msgid "xdg-open is not installed."
+msgstr "O xdg-open não está instalado."
+
+#: src/aye/tools/open_target.py
+#, python-brace-format
+msgid "{path} does not exist."
+msgstr "{path} não existe."
+
+#: src/aye/tools/remember.py
+#, python-brace-format
+msgid "Forget: {note}"
+msgstr "Esquecer: {note}"
+
+#: src/aye/tools/remember.py
+msgid "No saved note contains that."
+msgstr "Nenhuma nota salva contém isso."
+
+#: src/aye/tools/remember.py
+#, python-brace-format
+msgid "Remember: {note}"
+msgstr "Lembrar: {note}"
+
+#: src/aye/tools/remember.py
+#, python-brace-format
+msgid "Removed: {notes}"
+msgstr "Removido: {notes}"
+
+#: src/aye/tools/remember.py
+#, python-brace-format
+msgid "Saved in {path}"
+msgstr "Salvo em {path}"
+
+#: src/aye/tools/remind.py
+msgid "Cancel a reminder"
+msgstr "Cancelar um lembrete"
+
+#: src/aye/tools/remind.py
+msgid "Cancelled."
+msgstr "Cancelado."
+
+#: src/aye/tools/remind.py
+msgid "List reminders"
+msgstr "Listar lembretes"
+
+#: src/aye/tools/remind.py
+#, python-brace-format
+msgid "Remind: {message}"
+msgstr "Lembrete: {message}"
+
+#: src/aye/tools/remind.py
+msgid "There are no reminders."
+msgstr "Não há lembretes."
+
+#: src/aye/tools/remind.py
+msgid "There is no reminder with that id. List them first."
+msgstr "Não há lembrete com esse ID. Liste os lembretes primeiro."
+
+#: src/aye/tools/remind.py
+#, python-brace-format
+msgid "Will notify after: {files}"
+msgstr "Aviso quando terminar: {files}"
+
+#: src/aye/tools/remind.py
+#, python-brace-format
+msgid "Will notify at {time}."
+msgstr "Aviso marcado para {time}."
+
+#: src/aye/tools/remind.py
+#, python-brace-format
+msgid "Will notify when {count} running {name} finish."
+msgstr "Aviso quando {count} {name} em execução terminarem."
+
+#: src/aye/tools/run_command.py
+#, python-brace-format
+msgid "(exited with code {code})"
+msgstr "(terminou com o código {code})"
+
+#: src/aye/tools/run_command.py
+#, python-brace-format
+msgid "Command blocked by safety policy: {command}"
+msgstr "Comando bloqueado pela política de segurança: {command}"
+
+#: src/aye/tools/run_command.py
+#, python-brace-format
+msgid "Command timed out after {seconds}s."
+msgstr "O comando passou do limite de {seconds}s."
+
+#: src/aye/tools/run_command.py
+msgid "Empty command."
+msgstr "Comando vazio."
+
+#: src/aye/tools/run_command.py
+#, python-brace-format
+msgid "Started. The user will be notified at the end. Output: {path}"
+msgstr "Iniciado. Você recebe um aviso no final. Saída: {path}"
+
+#: src/aye/voice_approval.py
+msgid "Check the command on screen."
+msgstr "Confira o comando na tela."
+
+#: src/aye/voice_approval.py
+msgid "I didn't catch that. Say: yes, go ahead. Or say: no."
+msgstr "Não entendi. Diga: sim, pode continuar. Ou diga: não."
+
+#: src/aye/voice_approval.py
+#, python-brace-format
+msgid "May I {action}? Yes or no?"
+msgstr "Posso {action}? Sim ou não?"
+
+#: src/aye/voice_approval.py
+#, python-brace-format
+msgid "May I {action}? {warning} Yes or no?"
+msgstr "Posso {action}? {warning} Sim ou não?"
+
+#: src/aye/voice_approval.py
+#, python-brace-format
+msgid "The command uses {words}."
+msgstr "O comando usa {words}."
+
+#: src/aye/voice_approval.py
+msgid "do what is on the screen"
+msgstr "fazer o que está na tela"
+
+#: src/aye/voice_approval.py
+#, python-brace-format
+msgid "open {name}"
+msgstr "abrir {name}"
+
+#: src/aye/voice_approval.py
+#, python-brace-format
+msgid "read the file {name}"
+msgstr "ler o arquivo {name}"
+
+#: src/aye/voice_approval.py
+msgid "run what is on the screen"
+msgstr "executar o que está na tela"
+
+#: src/aye/voice_approval.py
+#, python-brace-format
+msgid "run {command}"
+msgstr "executar {command}"
+
+#: src/aye/voice_approval.py
+#, python-brace-format
+msgid "write the file {name}"
+msgstr "gravar o arquivo {name}"
