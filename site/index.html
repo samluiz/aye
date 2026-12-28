@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Aye, a voice agent for GNOME</title>
+<meta name="description" content="Say what you need and watch your Linux desktop do it. Aye opens apps, clicks, types and arranges windows. Touch the mouse and it stops.">
+<link rel="canonical" href="https://aye.samluiz.com/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://aye.samluiz.com/">
+<meta property="og:title" content="Aye, a voice agent for GNOME">
+<meta property="og:description" content="Say it. Watch your desktop do it.">
+<meta property="og:image" content="https://aye.samluiz.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/onest.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="main.js" defer></script>
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="#top"><span class="dot"></span>Aye</a>
+  <time id="clock"></time>
+  <nav><a href="#safety">Safety</a><a href="#request">How it works</a><a href="https://github.com/samluiz/aye">GitHub</a></nav>
+</header>
+
+<main id="top">
+  <div class="hero wrap">
+    <h1>Say it. Watch your desktop do it.</h1>
+    <div>
+      <p>Aye is a voice agent for GNOME. It opens apps, clicks, types and arranges your windows. Touch the mouse and it stops.</p>
+      <button class="copy" type="button"><code>curl -fsSL https://raw.githubusercontent.com/samluiz/aye/main/install.sh | bash</code><b aria-live="polite">Copy</b></button>
+    </div>
+  </div>
+
+  <div class="wrap demo">
+    <div id="stage" role="group" aria-label="Simulation of a GNOME desktop used by Aye">
+      <div class="win" id="settings">
+        <div class="titlebar">Appearance</div>
+        <div class="themes"><div class="sel" id="light"><i></i>Light</div><div id="dark"><i></i>Dark</div></div>
+      </div>
+      <div class="win" id="report">
+        <div class="titlebar">Report</div>
+        <div class="doc"><strong>Quarterly report</strong><i></i><i style="width:92%"></i><i style="width:97%"></i><i style="width:60%"></i><i></i><i style="width:84%"></i></div>
+      </div>
+      <div id="note"><strong>Aye</strong><br>Call Ana</div>
+      <div id="pop"><div class="pophead">Aye <span id="status">Ready</span></div><div id="you">Turn on dark mode</div><div id="steps"></div><div id="reply"></div></div>
+      <svg id="cursor" width="20" height="28" viewBox="0 0 20 28" aria-hidden="true"><path d="M1 1v21l5-5 4 9 4-2-4-8h8z" fill="#fff" stroke="#111" stroke-width="1.6"/></svg>
+      <div id="hold">You have the mouse, so Aye paused. <button type="button">Continue</button></div>
+    </div>
+    <div class="tabs" id="tabs"><span class="fine">Simulation. Move your mouse over it while Aye works.</span><span class="touch">Simulation. Tap it while Aye works.</span></div>
+  </div>
+
+  <section id="safety" class="wrap ask">
+    <div>
+      <h2>It asks before anything you can’t undo.</h2>
+      <p>Everyday steps just happen. Deleting, installing, sending or using sudo waits for your yes, by voice or by button. When a site wants your password, Aye hands you the computer and stops looking.</p>
+    </div>
+    <div class="card">
+      <div class="q">Delete the old backups folder?</div>
+      <code>rm -r ~/Backups/2023</code>
+      <button type="button" data-answer="Aye. In real life, the folder would be gone now.">Yes</button><button type="button" data-answer="Okay, nothing was deleted.">No</button>
+      <p id="answer" aria-live="polite">Waiting for you.</p>
+    </div>
+  </section>
+
+  <section id="request">
+    <div class="wrap intro">
+      <h2>What happens after you say <em>“turn on dark mode”</em></h2>
+      <dl>
+        <div><dt>Runs on</dt><dd>GNOME Shell 47 to 50</dd></div>
+        <div><dt>Built with</dt><dd>Python, GJS, AT-SPI, PipeWire</dd></div>
+        <div><dt>Hears</dt><dd>25 European languages, on device by default</dd></div>
+        <div><dt>Speaks</dt><dd>31 languages, on device by default</dd></div>
+        <div><dt>Thinks with</dt><dd>ChatGPT, Claude, Ollama and others</dd></div>
+      </dl>
+    </div>
+    <div class="lanes" aria-hidden="true"><div class="wrap grid5"><b>You</b><b>GNOME Shell</b><b>Aye</b><b>AI model</b><b>Your apps</b></div></div>
+    <div class="wrap"><ol class="seq" id="seq">
+      <li data-from="1" data-to="2" data-at="1/span 2"><h3>You press Ctrl+Space</h3><p>The shortcut belongs to a GNOME Shell extension, so it works over any app.</p><a>gnome-extension/extension.js</a></li>
+      <li data-from="2" data-to="3" data-at="2/span 2"><h3>Your speech becomes text</h3><p>By default, Parakeet runs on your computer, so the recording stays there.</p><a>src/aye/stt.py</a></li>
+      <li data-from="3" data-to="4" data-at="3/span 2"><h3>The model gets words and a few tools</h3><p>Only a short list of things it can do: run a command, open something, use a control, set a reminder.</p><a>src/aye/agent/loop.py</a></li>
+      <li data-from="4" data-to="3" data-at="3/span 2"><h3>It asks to press “Dark”</h3><p>A request, not an action. Aye decides whether it may go ahead.</p><a>src/aye/commands.py</a></li>
+      <li data-from="3" data-to="1" data-at="1/span 3" class="yours"><h3>If it’s risky, you decide</h3><p>Deleting, installing or sending waits for a clear yes. Anything unclear is not a yes. Dark mode is harmless, so this one goes through.</p><a>src/aye/voice_approval.py</a></li>
+      <li data-from="3" data-to="5" data-at="3/span 3"><h3>Aye presses the real button</h3><p>It finds “Dark” in the list the app publishes for screen readers. It looks at the screen only when an app has no such list.</p><a>src/aye/atspi_helper.py</a></li>
+      <li data-from="1" data-to="3" data-at="1/span 3" class="yours"><h3>Move the mouse and it all stops</h3><p>At any point. Aye can tell its own pointer movement from yours, and waits until you say continue.</p><a>gnome-extension/lib/pointerWatch.js</a></li>
+      <li data-from="3" data-to="1" data-at="1/span 3"><h3>“Dark mode is on”</h3><p>Spoken sentence by sentence, while the answer is still being written.</p><a>src/aye/speech.py</a></li>
+    </ol></div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <h2>Put it on your desktop.</h2>
+  <button class="copy" type="button"><code>curl -fsSL https://raw.githubusercontent.com/samluiz/aye/main/install.sh | bash</code><b aria-live="polite">Copy</b></button>
+  <p>Needs GNOME 47 to 50 and Python 3.11 or newer. Log out and in once after installing.</p>
+  <p class="by"><a href="https://github.com/samluiz/aye">Read the code</a><a href="https://samluiz.com">Made by Samuel Luiz</a></p>
+</footer>
+</body>
+</html>
